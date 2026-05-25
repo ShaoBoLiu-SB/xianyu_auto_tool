@@ -556,51 +556,53 @@ VK_F2 = 0x71
 HOTKEY_ID_AUTO_SHIP = 1001
 HOTKEY_ID_MANUAL_SHIP = 1002
 
-_hotkey_hwnd = None
-_hotkey_original_proc = None
-_hotkey_callback = None  # 防止回调被垃圾回收
+_hook_handle = None
+_keyboard_hook_callback = None
 
 
 def register_global_hotkeys(root):
-    global _hotkey_hwnd, _hotkey_original_proc, _hotkey_callback
-    _hotkey_hwnd = root.winfo_id()
+    global _hook_handle, _keyboard_hook_callback
+
     user32 = ctypes.windll.user32
 
-    user32.RegisterHotKey(_hotkey_hwnd, HOTKEY_ID_AUTO_SHIP, MOD_CONTROL, VK_F1)
-    user32.RegisterHotKey(_hotkey_hwnd, HOTKEY_ID_MANUAL_SHIP, MOD_CONTROL, VK_F2)
+    user32.SetWindowsHookExW.argtypes = [ctypes.c_int, ctypes.c_int64, ctypes.c_int64, ctypes.c_uint]
+    user32.SetWindowsHookExW.restype = ctypes.c_int64
+    user32.CallNextHookEx.argtypes = [ctypes.c_int64, ctypes.c_int, ctypes.c_uint, ctypes.c_int64]
+    user32.CallNextHookEx.restype = ctypes.c_int64
+    user32.UnhookWindowsHookEx.argtypes = [ctypes.c_int64]
+    user32.UnhookWindowsHookEx.restype = ctypes.c_int
 
-    _hotkey_original_proc = user32.GetWindowLongPtrW(_hotkey_hwnd, win32con.GWL_WNDPROC)
+    LowLevelKeyboardProc = ctypes.WINFUNCTYPE(ctypes.c_int64, ctypes.c_int, ctypes.c_uint, ctypes.c_int64)
 
-    user32.CallWindowProcW.argtypes = [ctypes.c_int64, ctypes.c_int64, ctypes.c_uint, ctypes.c_int64, ctypes.c_int64]
-    user32.CallWindowProcW.restype = ctypes.c_int64
+    @LowLevelKeyboardProc
+    def hook_proc(nCode, wParam, lParam):
+        if nCode >= 0 and wParam == 0x0100:
+            vk = ctypes.cast(lParam, ctypes.POINTER(ctypes.c_uint)).contents.value
+            ctrl_pressed = (user32.GetAsyncKeyState(0x11) & 0x8000) != 0
+            if ctrl_pressed:
+                if vk == VK_F1:
+                    threading.Thread(target=auto_ship, daemon=True).start()
+                    return 1
+                elif vk == VK_F2:
+                    threading.Thread(target=asure_mizhiyin_resource, daemon=True).start()
+                    return 1
+        return user32.CallNextHookEx(0, nCode, wParam, lParam)
 
-    WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_int64, ctypes.c_int64, ctypes.c_uint, ctypes.c_int64, ctypes.c_int64)
+    _keyboard_hook_callback = hook_proc
+    _hook_handle = user32.SetWindowsHookExW(13, ctypes.cast(_keyboard_hook_callback, ctypes.c_void_p).value, 0, 0)
 
-    @WNDPROC
-    def hotkey_wndproc(hwnd, msg, wparam, lparam):
-        if msg == WM_HOTKEY:
-            if wparam == HOTKEY_ID_AUTO_SHIP:
-                threading.Thread(target=auto_ship, daemon=True).start()
-            elif wparam == HOTKEY_ID_MANUAL_SHIP:
-                threading.Thread(target=asure_mizhiyin_resource, daemon=True).start()
-            return 1
-        return user32.CallWindowProcW(_hotkey_original_proc, hwnd, msg, wparam, lparam)
-
-    _hotkey_callback = hotkey_wndproc
-    user32.SetWindowLongPtrW(_hotkey_hwnd, win32con.GWL_WNDPROC, hotkey_wndproc)
+    if not _hook_handle:
+        print("热键钩子设置失败")
 
     atexit.register(unregister_global_hotkeys)
 
 
 def unregister_global_hotkeys():
-    global _hotkey_hwnd, _hotkey_original_proc, _hotkey_callback
-    if _hotkey_hwnd:
-        user32 = ctypes.windll.user32
-        user32.UnregisterHotKey(_hotkey_hwnd, HOTKEY_ID_AUTO_SHIP)
-        user32.UnregisterHotKey(_hotkey_hwnd, HOTKEY_ID_MANUAL_SHIP)
-        if _hotkey_original_proc:
-            user32.SetWindowLongPtrW(_hotkey_hwnd, win32con.GWL_WNDPROC, _hotkey_original_proc)
-        _hotkey_callback = None
+    global _hook_handle, _keyboard_hook_callback
+    if _hook_handle:
+        ctypes.windll.user32.UnhookWindowsHookEx(_hook_handle)
+        _hook_handle = None
+    _keyboard_hook_callback = None
 
 
 class RoundedButton:

@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.pyz
+
+# Virtual environment
+.venv/
+
+# PyInstaller build output
+build/
+dist/
+*.spec
+
+# IDE
+.idea/
+
+# Runtime generated files
+order_status.png
+
+# OS
+Thumbs.db
+.DS_Store

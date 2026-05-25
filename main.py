@@ -571,7 +571,7 @@ def register_global_hotkeys(root):
 
     _hotkey_original_proc = user32.GetWindowLongPtrW(_hotkey_hwnd, win32con.GWL_WNDPROC)
 
-    WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_int64, ctypes.c_int64, ctypes.c_uint, ctypes.c_uint, ctypes.c_int64)
+    WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_int64, ctypes.c_int64, ctypes.c_uint, ctypes.c_int64, ctypes.c_int64)
 
     @WNDPROC
     def hotkey_wndproc(hwnd, msg, wparam, lparam):

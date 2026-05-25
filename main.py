@@ -1,4 +1,7 @@
 import threading
+import ctypes
+import ctypes.wintypes
+import atexit
 import cv2
 import win32gui
 import win32con
@@ -544,6 +547,47 @@ def asure_mizhiyin_resource():
         pythoncom.CoUninitialize()
 
 # --- 下面是创建 UI 界面的代码 ---
+
+# 全局热键常量
+MOD_CONTROL = 0x0002
+WM_HOTKEY = 0x0312
+VK_F1 = 0x70
+VK_F2 = 0x71
+HOTKEY_ID_AUTO_SHIP = 1001
+HOTKEY_ID_MANUAL_SHIP = 1002
+
+_hotkey_hwnd = None
+
+
+def register_global_hotkeys(root):
+    global _hotkey_hwnd
+    _hotkey_hwnd = root.winfo_id()
+    user32 = ctypes.windll.user32
+
+    user32.RegisterHotKey(_hotkey_hwnd, HOTKEY_ID_AUTO_SHIP, MOD_CONTROL, VK_F1)
+    user32.RegisterHotKey(_hotkey_hwnd, HOTKEY_ID_MANUAL_SHIP, MOD_CONTROL, VK_F2)
+
+    def poll():
+        msg = ctypes.wintypes.MSG()
+        while user32.PeekMessageW(ctypes.byref(msg), 0, WM_HOTKEY, WM_HOTKEY, 1):
+            if msg.wParam == HOTKEY_ID_AUTO_SHIP:
+                threading.Thread(target=auto_ship, daemon=True).start()
+            elif msg.wParam == HOTKEY_ID_MANUAL_SHIP:
+                threading.Thread(target=asure_mizhiyin_resource, daemon=True).start()
+        root.after(200, poll)
+
+    root.after(200, poll)
+
+    atexit.register(unregister_global_hotkeys)
+
+
+def unregister_global_hotkeys():
+    if _hotkey_hwnd:
+        user32 = ctypes.windll.user32
+        user32.UnregisterHotKey(_hotkey_hwnd, HOTKEY_ID_AUTO_SHIP)
+        user32.UnregisterHotKey(_hotkey_hwnd, HOTKEY_ID_MANUAL_SHIP)
+
+
 class RoundedButton:
     def __init__(self, parent, text, command, bg="#FF6B6B", fg="white",
                  hover_bg="#E85A5A", width=200, height=45, radius=22):
@@ -635,6 +679,14 @@ def create_ui():
                          bg="#4ECDC4", hover_bg="#3DBDB5",
                          width=190, height=45, radius=22)
     btn2.canvas.pack(side=tk.RIGHT, padx=(10, 35))
+
+    shortcut_frame = tk.Frame(root, bg="#FFF5F5")
+    shortcut_frame.pack(fill=tk.X, pady=(0, 5))
+
+    tk.Label(shortcut_frame, text="全局快捷键:  Ctrl+F1 自动发货  |  Ctrl+F2 手动查书发货",
+             bg="#FFF5F5", fg="#999", font=("微软雅黑", 9)).pack()
+
+    register_global_hotkeys(root)
 
     log_frame = tk.Frame(root, bg="#FFF5F5")
     log_frame.pack(padx=15, pady=(0, 15), fill=tk.BOTH, expand=True)

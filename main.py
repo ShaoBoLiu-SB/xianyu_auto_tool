@@ -557,35 +557,47 @@ HOTKEY_ID_AUTO_SHIP = 1001
 HOTKEY_ID_MANUAL_SHIP = 1002
 
 _hotkey_hwnd = None
+_hotkey_original_proc = None
+_hotkey_callback = None  # 防止回调被垃圾回收
 
 
 def register_global_hotkeys(root):
-    global _hotkey_hwnd
+    global _hotkey_hwnd, _hotkey_original_proc, _hotkey_callback
     _hotkey_hwnd = root.winfo_id()
     user32 = ctypes.windll.user32
 
     user32.RegisterHotKey(_hotkey_hwnd, HOTKEY_ID_AUTO_SHIP, MOD_CONTROL, VK_F1)
     user32.RegisterHotKey(_hotkey_hwnd, HOTKEY_ID_MANUAL_SHIP, MOD_CONTROL, VK_F2)
 
-    def poll():
-        msg = ctypes.wintypes.MSG()
-        while user32.PeekMessageW(ctypes.byref(msg), 0, WM_HOTKEY, WM_HOTKEY, 1):
-            if msg.wParam == HOTKEY_ID_AUTO_SHIP:
-                threading.Thread(target=auto_ship, daemon=True).start()
-            elif msg.wParam == HOTKEY_ID_MANUAL_SHIP:
-                threading.Thread(target=asure_mizhiyin_resource, daemon=True).start()
-        root.after(200, poll)
+    _hotkey_original_proc = user32.GetWindowLongPtrW(_hotkey_hwnd, win32con.GWL_WNDPROC)
 
-    root.after(200, poll)
+    WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_int64, ctypes.c_int64, ctypes.c_uint, ctypes.c_uint, ctypes.c_int64)
+
+    @WNDPROC
+    def hotkey_wndproc(hwnd, msg, wparam, lparam):
+        if msg == WM_HOTKEY:
+            if wparam == HOTKEY_ID_AUTO_SHIP:
+                threading.Thread(target=auto_ship, daemon=True).start()
+            elif wparam == HOTKEY_ID_MANUAL_SHIP:
+                threading.Thread(target=asure_mizhiyin_resource, daemon=True).start()
+            return 1
+        return user32.CallWindowProcW(_hotkey_original_proc, hwnd, msg, wparam, lparam)
+
+    _hotkey_callback = hotkey_wndproc
+    user32.SetWindowLongPtrW(_hotkey_hwnd, win32con.GWL_WNDPROC, hotkey_wndproc)
 
     atexit.register(unregister_global_hotkeys)
 
 
 def unregister_global_hotkeys():
+    global _hotkey_hwnd, _hotkey_original_proc, _hotkey_callback
     if _hotkey_hwnd:
         user32 = ctypes.windll.user32
         user32.UnregisterHotKey(_hotkey_hwnd, HOTKEY_ID_AUTO_SHIP)
         user32.UnregisterHotKey(_hotkey_hwnd, HOTKEY_ID_MANUAL_SHIP)
+        if _hotkey_original_proc:
+            user32.SetWindowLongPtrW(_hotkey_hwnd, win32con.GWL_WNDPROC, _hotkey_original_proc)
+        _hotkey_callback = None
 
 
 class RoundedButton:

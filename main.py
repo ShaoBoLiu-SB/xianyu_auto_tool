@@ -1,4 +1,15 @@
-import threading, cv2, win32gui, win32con, pyautogui, time, pygame, pyperclip, re, sys, traceback,win32com.client,pythoncom
+import threading
+import cv2
+import win32gui
+import win32con
+import pyautogui
+import time
+import pyperclip
+import re
+import sys
+import traceback
+import win32com.client
+import pythoncom
 import numpy as np
 import pygetwindow as gw
 import tkinter as tk
@@ -6,7 +17,7 @@ from tkinter import scrolledtext
 
 from tool import match_template, find_target_hwnd, ctrl_c, get_bookname_ss, ctrl_a, \
     ctrl_v, match_book_file, click_share_link, back_to_ship, check_file_type, detect_net_disk_progress, detect_unzip, \
-    maximize_baidu_netdisk, check_white_point, has_black_pixel, detect_red_price, recycle_check_four_file
+    maximize_baidu_netdisk, check_white_point, has_black_pixel, detect_red_price, recycle_check_four_file, play_alert
 
 # 当前闲管家句柄
 current_xianguanjia_hwnd = None
@@ -42,12 +53,7 @@ def match_order_status():
     if res:
         return "待发货"
     else:
-        # 4个都没匹配到
-        pygame.mixer.init()
-        pygame.mixer.music.load('voice/none_ship.mp3')
-        pygame.mixer.music.play()
-        # 3000 毫秒 = 3 秒。意思是：播放 3000 毫秒后，自动淡出并停止
-        pygame.mixer.music.fadeout(3000)
+        play_alert('voice/none_ship.mp3')
         return "无订单"
 
 
@@ -106,13 +112,7 @@ def extract_isbn_from_xianguanjia():
             return found_isbn
 
     print("❌ 未找到相关号码")
-
-    # 找不到isbn
-    pygame.mixer.init()
-    pygame.mixer.music.load('voice/isbn_alert.mp3')
-    pygame.mixer.music.play()
-    # 3000 毫秒 = 3 秒。意思是：播放 3000 毫秒后，自动淡出并停止
-    pygame.mixer.music.fadeout(3000)
+    play_alert('voice/isbn_alert.mp3')
     return None
 
 
@@ -145,7 +145,7 @@ def get_info_from_mizhiyin():
 
     # 点击觅知音的书籍信息
     pyautogui.click(left + 70, top + 280)
-    time.sleep(1)  # 妈的就算检测到了 还是会有延迟
+    time.sleep(1)
 
     # 复制信息
     ctrl_a()
@@ -161,12 +161,8 @@ def get_info_from_mizhiyin():
         global current_book_info
         current_book_info = book_message
     else:
-        # 就是没找到呗
-        pygame.mixer.music.load('voice/none_info.mp3')
-        pygame.mixer.music.play()
-        # 3000 毫秒 = 3 秒。意思是：播放 3000 毫秒后，自动淡出并停止
-        pygame.mixer.music.fadeout(4000)
-        return False  # 找不到信息就停止 后面全是报错
+        play_alert('voice/none_info.mp3', 4000)
+        return False
 
     # 拼接书名和SS
     return book_message
@@ -202,25 +198,11 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
     # 点击搜索框
     pyautogui.click(270, 65)
     ctrl_a()
-    # 用ss来找 ！！
     pyperclip.copy(ss_number)
     time.sleep(.5)
     ctrl_v()
-    # 分两种情况 一种没有检索到结果 会有一个灰色的放大镜 1000 300这个位置#F0F5F8
-    # 检测到结果 这个位置154，313 #FF8890
-    # color12, 165, 250   left top970,278 widht60height60
-    time.sleep(4)  # 这里停三秒 防止出现网盘搜索延迟的问题
-    # while True:
-    #     # 我操了 这里没有考虑到zip的情况 妈的
-    #     fail_research = pyautogui.pixelMatchesColor(989, 306, (236, 241, 246), tolerance=15)
-    #     success_research = pyautogui.pixelMatchesColor(165, 320, (255, 144, 148), tolerance=15)
-    #     print('正在等待搜索结果。。。')
-    #     if fail_research or success_research:
-    #         break
-    #     time.sleep(.5)
+    time.sleep(4)
 
-    # 这里影响到的 发pdf 这里会点击一下
-    # 可能会遇到检索遇到文件夹的情况 先点击网盘分类 文档这一块
     if not send_pdf:
         pyautogui.click(268, 214)
         time.sleep(1)
@@ -265,9 +247,9 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
 
     pyautogui.click(904, 374)
     ctrl_c()
-    secound_result = pyperclip.paste()
-    print(f"网盘第二个检索结果：{secound_result}")
-    check_res_two = match_book_file(book_message, secound_result)
+    second_result = pyperclip.paste()
+    print(f"网盘第二个检索结果：{second_result}")
+    check_res_two = match_book_file(book_message, second_result)
     if check_res_two:
         print('✨第二个就是')
         return True
@@ -275,7 +257,7 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
     pyautogui.click(905, 432)
     ctrl_c()
     third_result = pyperclip.paste()
-    print(f"网盘第二个检索结果：{secound_result}")
+    print(f"网盘第三个检索结果：{third_result}")
     check_res_three = match_book_file(book_message, third_result)
     if check_res_three:
         print('✨第三个就是')
@@ -287,38 +269,26 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
 
 # 觅知音发pdf
 def send_pdf():
-    # 1. 先确定类型是pdf
     file_type = check_file_type()
     print(f"当前文件类型是{file_type}")
     if file_type == 'pdf':
-        # 2. 先清空表格
         mizhiyin_hwnd = find_target_hwnd('觅知音1.0')
         win32gui.ShowWindow(mizhiyin_hwnd, win32con.SW_RESTORE)
         win32gui.SetForegroundWindow(mizhiyin_hwnd)
         left, top, right, bottom = win32gui.GetWindowRect(mizhiyin_hwnd)
 
-        # 点击清理表格
         time.sleep(2)
         pyautogui.click(left + 415, top + 480)
-
-        # 3. 再直接点转存
         time.sleep(1)
         pyautogui.click(left + 235, top + 190)
-
-        # 4. 还是从觅知音这里获取书籍的信息 拿到网盘去比对
-        # 这里做一下修改 如果觅知音信息栏目里面没有书名isbn 就需要直接转存
-        # 鼠标移动到转存成功 右键可以复制书名和ss信息
 
         book_message = get_info_from_mizhiyin()
         print(f"pdf已转存,书籍信息：{book_message}")
 
-        # 5. 保险还是做一下吧
         if not book_message:
             print("❌ 没有获取到书籍信息")
             return
 
-        # 6. 现在跳到网盘直接搜ss和书名就好了 然后发货
-        # 转存需要时间，现在可以time.sleep 后面需要有检查
         detect_region = (left + 311, top + 127, 25, 15)
 
         while True:
@@ -342,17 +312,14 @@ def send_zip():
     print(f"当前文件类型是{file_type}")
 
     if file_type == 'zip':
-        # 2. 拉觅知音到前台
         mizhiyin_hwnd = find_target_hwnd('觅知音1.0')
         win32gui.ShowWindow(mizhiyin_hwnd, win32con.SW_RESTORE)
         win32gui.SetForegroundWindow(mizhiyin_hwnd)
         left, top, right, bottom = win32gui.GetWindowRect(mizhiyin_hwnd)
 
-        # # 点击情况表格
         time.sleep(2)
         pyautogui.click(left + 415, top + 480)
 
-        # 3. 再直接点转存
         time.sleep(1)
         pyautogui.click(left + 235, top + 190)
 
@@ -383,120 +350,64 @@ def send_zip():
         check_res = chek_net_disk_resource(book_message, zip=True)  #
         print(f'check_res 是不是True啊{check_res}')
         if check_res:
-            # 这里检测到第一个应该就是 而且zip格式的文件名不用改
-            pyautogui.press('esc')  # 取消重命名
+            pyautogui.press('esc')
             time.sleep(1)
-            pyautogui.click(867, 312)  # 点击下载
+            pyautogui.click(867, 312)
             time.sleep(1)
 
-            # 定一个死循环 检测#FF1A5F 这个颜色判断网盘是不是还在下载
-            pregress_res = detect_net_disk_progress()
+            download_complete = detect_net_disk_progress()
 
-            # 这就是下载完了
-            if pregress_res:
-                # 然后要去检测觅知音是不是解码好了
-                # 1. 先拿电子书1文件夹句柄
-                # 2. 然后 检测固定位置有没有 pdf图标的哪个红色 #E60012
-                # 这里下载完了 操作上传
+            if download_complete:
                 upload_res = detect_unzip()
                 if upload_res:
-
-                    # 这里要把网盘拉到前台 然后才是检测
-                    maximize_baidu_netdisk()  # 网盘最大化
+                    maximize_baidu_netdisk()
                     time.sleep(2)
 
-                    # 检测网盘上传完了吗
                     upload_result = detect_net_disk_progress()
-                    print(f'我chovy 这里检测上传完了吗{upload_result}')
-                    # 上传完了
+                    print(f'网盘上传完成: {upload_result}')
                     if upload_result:
-                        # 现在要检查下书名了
-                        # 思路：
-                        # 现在要存一下书名作为全局变量 要不然没有信息没法查找
-                        # 然后还是原来的搜索 f2 文字匹配 然后发货
-
                         global current_book_info
-                        # print(f'卧槽啊， 这里全局信息有没有啊{current_book_info}')
                         time.sleep(.5)
-                        # 1. 先点击搜索框
                         pyautogui.click(271, 70)
                         print('点击搜索框')
                         time.sleep(1)
-                        # 粘贴保存好的全局书名
                         pyperclip.copy(current_book_info['ss_number'])
                         ctrl_v()
                         time.sleep(4)
-                        # 2. 搜索结果应该有个压缩包 先点击其他分类 找到压缩包
                         pyautogui.click(508, 217)
                         print('点击其他找压缩包')
                         time.sleep(2)
-                        # 直接删除就好了 肯定就只有这一个
                         pyautogui.click(903, 315)
                         time.sleep(.5)
                         pyautogui.click(903, 315)
                         print('点击删除压缩包')
                         time.sleep(2)
-                        # 点击确认删除
                         pyautogui.click(1024, 580)
                         print('点击确认删除')
                         time.sleep(2)
-
-                        # 还要把删除成功给关掉 1160，412
                         pyautogui.click(1160, 412)
                         time.sleep(1)
 
-                        # 这里不行 网盘检索延迟很高！！！ 必须去首页里面吗一个个找了
-                        # 点击传输点击首页确保能够回到首页
                         pyautogui.click(31, 202)
                         time.sleep(.5)
                         pyautogui.click(32, 124)
-                        # 这里要等网盘加载一下  # 这里改成颜色检测 然后才能进行下面的操作
                         check_white_point(155, 293)
 
-                        # 鼠标移动到第一个文件重命名
-                        pyautogui.moveTo(1120, 417)
-                        pyautogui.click()
-                        # 复制
-                        ctrl_c()
-                        bookname_one = pyperclip.paste()
-                        # 调用匹配书名和ss的函数
-                        res_one = match_book_file(current_book_info['ss_number'], bookname_one)
-                        if res_one:
-                            click_share_link('zip')
-                            back_to_ship(current_xianguanjia_hwnd)
-                            return
-
-                        # 检测第二个
-                        pyautogui.moveTo(1120, 475)
-                        pyautogui.click()
-                        ctrl_c()
-                        bookname_two = pyperclip.paste()
-                        res_two = match_book_file(current_book_info['ss_number'], bookname_two)
-                        if res_two:
-                            click_share_link('zip')
-                            back_to_ship(current_xianguanjia_hwnd)
-                            return
-
-                        # 检测第三个
-                        pyautogui.moveTo(1120, 533)
-                        pyautogui.click()
-                        bookname_three = pyperclip.paste()
-                        res_three = match_book_file(current_book_info['ss_number'], bookname_three)
-                        if res_three:
-                            click_share_link('zip')
-                            back_to_ship(current_xianguanjia_hwnd)
-                            return
-
-                        # 检测第四个
-                        pyautogui.moveTo(1120, 594)
-                        pyautogui.click()
-                        ctrl_c()
-                        bookname_four = pyperclip.paste()
-                        res_four = match_book_file(current_book_info['ss_number'], bookname_four)
-                        if res_four:
-                            click_share_link('zip')
-                            back_to_ship(current_xianguanjia_hwnd)
-                            return
+                        file_positions = [
+                            (1120, 417),
+                            (1120, 475),
+                            (1120, 533),
+                            (1120, 594),
+                        ]
+                        for pos_x, pos_y in file_positions:
+                            pyautogui.moveTo(pos_x, pos_y)
+                            pyautogui.click()
+                            ctrl_c()
+                            bookname = pyperclip.paste()
+                            if match_book_file(current_book_info['ss_number'], bookname):
+                                click_share_link('zip')
+                                back_to_ship(current_xianguanjia_hwnd)
+                                return
 
 
 # 清理电子书文件夹
@@ -517,24 +428,19 @@ def clean_ebook_folder():
 # 从闲鱼客户端获取信息自动发货程序
 def auto_ship():
     try:
-
         time.sleep(2)
         order_status = match_order_status()
         if order_status != "待发货":
             return
 
         time.sleep(.5)
-        """执行自动发货的完整流程"""
-        # 1. 从闲鱼管家提取ISBN
         isbn = extract_isbn_from_xianguanjia()
         if not isbn:
             print("⚠️ 未能提取到ISBN，流程终止")
             return
 
-        # 2. 将ISBN复制到剪贴板 觅知音会自动识别剪切版的isbn
         pyperclip.copy(isbn)
 
-        # 3. 跳转到觅知音提取书籍信息
         book_info_str = get_info_from_mizhiyin()
         if book_info_str:
             print(f"✅ 最终获取到的书籍信息: {book_info_str}")
@@ -568,15 +474,9 @@ def auto_ship():
         current_xianguanjia_hwnd = None
 
     except Exception as e:
-        # 如果在上面运行的过程中有任何报错，都会被这里捕获
-        # 并且把详细的报错信息打印到你的 UI 打印框里
-        pygame.mixer.init()
-        pygame.mixer.music.load('voice/error_alert.mp3')
-        pygame.mixer.music.play()
-        # 3000 毫秒 = 3 秒。意思是：播放 3000 毫秒后，自动淡出并停止
-        pygame.mixer.music.fadeout(3000)
+        play_alert('voice/error_alert.mp3')
         print("\n❌ 程序发生严重错误！")
-        print(traceback.format_exc())  # 打印具体的报错原因和行数
+        print(traceback.format_exc())
 
 
 # 从觅知音客户端获取信息自动发货
@@ -635,21 +535,61 @@ def asure_mizhiyin_resource():
         current_xianguanjia_hwnd = None
 
     except Exception as e:
-        pygame.mixer.init()
-        pygame.mixer.music.load('voice/error_alert.mp3')
-        pygame.mixer.music.play()
-        # 3000 毫秒 = 3 秒。意思是：播放 3000 毫秒后，自动淡出并停止
-        pygame.mixer.music.fadeout(3000)
+        play_alert('voice/error_alert.mp3')
         print("\n❌ 程序发生严重错误！")
-        print(traceback.format_exc())  # 打印具体的报错原因和行数
+        print(traceback.format_exc())
 
     finally:
         # 3. (可选但推荐) 函数执行完毕后释放 COM 资源
         pythoncom.CoUninitialize()
 
 # --- 下面是创建 UI 界面的代码 ---
-# --- 核心魔法：把 print 的内容“偷”到文本框里，并限制行数 ---
-# --- 核心魔法：把 print 的内容“偷”到文本框里，并限制行数 ---
+class RoundedButton:
+    def __init__(self, parent, text, command, bg="#FF6B6B", fg="white",
+                 hover_bg="#E85A5A", width=200, height=45, radius=22):
+        self.parent = parent
+        self.text = text
+        self.command = command
+        self.bg = bg
+        self.fg = fg
+        self.hover_bg = hover_bg
+        self.width = width
+        self.height = height
+        self.radius = radius
+
+        parent_bg = parent.cget('bg')
+        self.canvas = tk.Canvas(parent, width=width, height=height,
+                                 bg=parent_bg, highlightthickness=0, bd=0,
+                                 cursor="hand2")
+
+        self._draw(bg)
+
+        self.canvas.bind("<Button-1>", self._on_click)
+        self.canvas.bind("<Enter>", lambda e: self._draw(self.hover_bg))
+        self.canvas.bind("<Leave>", lambda e: self._draw(self.bg))
+
+    def _draw(self, color):
+        self.canvas.delete("all")
+        points = self._rounded_rect_points(0, 0, self.width, self.height, self.radius)
+        self.canvas.create_polygon(points, fill=color, outline=color, smooth=True)
+        self.canvas.create_text(self.width / 2, self.height / 2, text=self.text,
+                                 fill=self.fg, font=("微软雅黑", 11))
+
+    def _rounded_rect_points(self, x1, y1, x2, y2, r):
+        return [
+            x1 + r, y1, x2 - r, y1,
+            x2, y1, x2, y1 + r,
+            x2, y2 - r, x2, y2,
+            x2 - r, y2, x1 + r, y2,
+            x1, y2, x1, y2 - r,
+            x1, y1 + r, x1, y1,
+        ]
+
+    def _on_click(self, event):
+        if self.command:
+            threading.Thread(target=self.command, daemon=True).start()
+
+
 class PrintToBox:
     def __init__(self, text_widget, max_lines=500):
         self.text_widget = text_widget
@@ -658,43 +598,63 @@ class PrintToBox:
     def write(self, message):
         self.text_widget.insert(tk.END, message)
 
-        # 限制行数：如果超过500行，删除最旧的第1行
         current_lines = int(self.text_widget.index('end-1c').split('.')[0])
         if current_lines > self.max_lines:
             self.text_widget.delete("1.0", "2.0")
 
         self.text_widget.see(tk.END)
-        self.text_widget.update_idletasks()  # 2. 【关键】强制刷新界面，实现真正的“实时”显示
+        self.text_widget.update_idletasks()
 
     def flush(self):
         pass
 
 
-# --- 下面是修改后的 UI 界面代码 ---
 def create_ui():
     root = tk.Tk()
-    root.title("自动发货脚本")
-    root.geometry("400x500")
+    root.title("闲鱼自动发货助手")
+    root.geometry("480x580")
+    root.configure(bg="#FFF5F5")
 
-    # 3. 【关键】按钮点击时，开启一个后台线程去跑 auto_ship，而不是直接跑
-    # 这样主界面就不会被卡住了
-    btn1 = tk.Button(root, text="自动发货！", command=lambda: threading.Thread(target=auto_ship, daemon=True).start(),
-                     width=15, height=2)
-    btn1.pack(pady=10)
+    title_frame = tk.Frame(root, bg="#FF6B6B", height=60)
+    title_frame.pack(fill=tk.X)
+    title_frame.pack_propagate(False)
 
-    btn2 = tk.Button(root, text="手动查书自动发货", command=lambda: threading.Thread(target=asure_mizhiyin_resource, daemon=True).start(),
-                     width=15, height=2)
-    btn2.pack(pady=10)
+    title_label = tk.Label(title_frame, text="📦 闲鱼自动发货助手", bg="#FF6B6B",
+                           fg="white", font=("微软雅黑", 16, "bold"))
+    title_label.pack(expand=True)
 
-    # 创建带滚动条的打印输出框
-    log_box = scrolledtext.ScrolledText(root, state='normal', height=20)
-    log_box.pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
+    btn_frame = tk.Frame(root, bg="#FFF5F5", pady=20)
+    btn_frame.pack(fill=tk.X)
 
-    # 把系统的标准输出替换成我们的文本框
+    btn1 = RoundedButton(btn_frame, "🚀 自动发货", auto_ship,
+                         bg="#FF6B6B", hover_bg="#E85A5A",
+                         width=190, height=45, radius=22)
+    btn1.canvas.pack(side=tk.LEFT, padx=(35, 10))
+
+    btn2 = RoundedButton(btn_frame, "📖 手动查书发货", asure_mizhiyin_resource,
+                         bg="#4ECDC4", hover_bg="#3DBDB5",
+                         width=190, height=45, radius=22)
+    btn2.canvas.pack(side=tk.RIGHT, padx=(10, 35))
+
+    log_frame = tk.Frame(root, bg="#FFF5F5")
+    log_frame.pack(padx=15, pady=(0, 15), fill=tk.BOTH, expand=True)
+
+    log_label = tk.Label(log_frame, text="📋 运行日志", bg="#FFF5F5",
+                         fg="#4A5568", font=("微软雅黑", 10, "bold"),
+                         anchor="w")
+    log_label.pack(fill=tk.X, pady=(0, 5))
+
+    log_box = scrolledtext.ScrolledText(log_frame, state='normal', height=20,
+                                         bg="white", fg="#333333",
+                                         font=("Consolas", 10),
+                                         relief="flat",
+                                         highlightbackground="#FF6B6B",
+                                         highlightthickness=1.5)
+    log_box.pack(fill=tk.BOTH, expand=True)
+
     sys.stdout = PrintToBox(log_box, max_lines=500)
 
     root.mainloop()
-
 
 
 create_ui()

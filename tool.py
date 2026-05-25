@@ -8,8 +8,16 @@ import pygetwindow as gw
 import re
 import pyperclip
 import traceback
+import pygame
 
 baidu_net_disk_hwnd = None
+
+
+def play_alert(sound_file, fadeout_ms=3000):
+    pygame.mixer.init()
+    pygame.mixer.music.load(sound_file)
+    pygame.mixer.music.play()
+    pygame.mixer.music.fadeout(fadeout_ms)
 
 
 # 显示窗口
@@ -83,7 +91,7 @@ def find_message_red_dot_and_click(left, top, width, height, offset_x, offset_y)
 
         # 计算在屏幕上的绝对坐标
         # 需要加上窗口的左上角偏移量
-        # 这里的便宜是我手动加的！！！！ 应该需要个参数来自定义修改！！
+        # 偏移量需要根据实际情况调整
         final_x = active_window.left + x + offset_x
         final_y = active_window.top + y + offset_y
 
@@ -234,34 +242,15 @@ def click_share_link(zip=None):
 # 检测是不是分享成功了
 def detect_share_success():
     target_color = (11, 214, 167)
-    #888 333 90 90
-    region = (888,333,90,90)
+    region = (888, 333, 90, 90)
     while True:
-        if check_color_in_region(target_color,region,15):
+        if check_color_in_region(target_color, region, 15):
             print("✅ 检测到目标颜色！分享成功。")
             break
         else:
-            print("没有分享成功")
+            print("没有分享成功，重试...")
             pyautogui.click(1274, 746)
-        # 每 0.5 秒检测一次
         time.sleep(0.5)
-
-
-    # x, y = 928, 372
-    # print(f"开始检测坐标 ({x}, {y}) 是否出现颜色 {target_color},确定网盘是否分享成功")
-    # while True:
-    #     # 获取当前坐标点的颜色
-    #     current_color = pyautogui.pixel(x, y)
-    #
-    #     # 判断当前颜色是否与目标颜色一致
-    #     if current_color == target_color:
-    #         print("✅ 检测到目标颜色！分享成功。")
-    #         break
-    #     else:
-    #         print("没有分享成功")
-    #         pyautogui.click(1274, 746)
-    #     # 每 0.5 秒检测一次
-    #     time.sleep(0.5)
 
 
 # 返回闲鱼粘贴链接发货
@@ -370,33 +359,25 @@ def detect_net_disk_progress():
 
 # 重新写一个检测函数要检测坐标的（查找上传到网盘）
 def get_target_pos(screen_img, template_path, threshold=0.9):
-    # 1. 预处理：确保截图是 OpenCV 能识别的 numpy 数组
     if not isinstance(screen_img, np.ndarray):
         screen_img = np.array(screen_img)
-
-        # 将 PyAutoGUI 截取的 RGB 格式图片转换为 OpenCV 默认的 BGR 格式
         screen_img = cv2.cvtColor(screen_img, cv2.COLOR_RGB2BGR)
 
-        # 2. 读取模板图片
-        template = cv2.imread(template_path)
-        if template is None:
-            print(f"❌ 错误：找不到模板图片 {template_path}")
-            return None
+    template = cv2.imread(template_path)
+    if template is None:
+        print(f"❌ 错误：找不到模板图片 {template_path}")
+        return None
 
-        # 3. 执行模板匹配 (使用归一化相关系数匹配法，抗干扰能力强)
-        result = cv2.matchTemplate(screen_img, template, cv2.TM_CCOEFF_NORMED)
+    result = cv2.matchTemplate(screen_img, template, cv2.TM_CCOEFF_NORMED)
+    min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(result)
 
-        # 4. 获取匹配结果中的最大值（最佳相似度）和它的位置
-        min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(result)
-
-        # 5. 判断最大相似度是否达到你设定的阈值
-        if max_val >= threshold:
-            x, y = max_loc  # max_loc 就是最佳匹配区域的左上角坐标 (x, y)
-            print(f"✅ 匹配成功！坐标: ({x}, {y}), 相似度: {max_val:.2f}")
-            return x, y
-        else:
-            print(f"⚠️ 匹配失败，当前最高相似度: {max_val:.2f}")
-            return None
+    if max_val >= threshold:
+        x, y = max_loc
+        print(f"✅ 匹配成功！坐标: ({x}, {y}), 相似度: {max_val:.2f}")
+        return x, y
+    else:
+        print(f"⚠️ 匹配失败，当前最高相似度: {max_val:.2f}")
+        return None
 
 # 检查资源管理器里面的pdf的红色
 def check_color_in_image(screenshot, target_color, tolerance, region):
@@ -610,69 +591,29 @@ def detect_red_price(region):
 
 
 # 把通过重命名获取书名来检测是不是对应书的操作 抽成一个函数
-def recycle_check_four_file(current_book_info , current_xianguanjia_hwnd):
+def recycle_check_four_file(current_book_info, current_xianguanjia_hwnd):
+    file_positions = [
+        (1120, 417),
+        (1120, 475),
+        (1120, 533),
+        (1120, 594),
+    ]
+
     for _ in range(3):
         pyautogui.click(31, 202)
         time.sleep(.5)
         pyautogui.click(32, 124)
-        # 这里要等网盘加载一下  # 这里改成颜色检测 然后才能进行下面的操作
-        # 检测加载完了吗
         check_white_point(155, 293)
 
-        # 我靠 这里要一个个重命名检测 而且还要改名字！！！
-        # 鼠标移动到第一个文件重命名
-        pyautogui.moveTo(1120, 417)
-        pyautogui.click()
-        # 复制
-        ctrl_c()
-        bookname_one = pyperclip.paste()
-        # 调用匹配书名和ss的函数
-        res_one = match_book_file(current_book_info['ss_number'], bookname_one)
-        if res_one:
-            book_rename = current_book_info['book_name'] + "_" + current_book_info['ss_number']
-            pyperclip.copy(book_rename)
-            ctrl_v()
-            click_share_link('zip')
-            back_to_ship(current_xianguanjia_hwnd)
-            break
-
-        # 检测第二个
-        pyautogui.moveTo(1120, 475)
-        pyautogui.click()
-        ctrl_c()
-        bookname_two = pyperclip.paste()
-        res_two = match_book_file(current_book_info['ss_number'], bookname_two)
-        if res_two:
-            book_rename = current_book_info['book_name'] + "_" + current_book_info['ss_number']
-            pyperclip.copy(book_rename)
-            ctrl_v()
-            click_share_link('zip')
-            back_to_ship(current_xianguanjia_hwnd)
-            break
-
-        # 检测第三个
-        pyautogui.moveTo(1120, 533)
-        pyautogui.click()
-        bookname_three = pyperclip.paste()
-        res_three = match_book_file(current_book_info['ss_number'], bookname_three)
-        if res_three:
-            book_rename = current_book_info['book_name'] + "_" + current_book_info['ss_number']
-            pyperclip.copy(book_rename)
-            ctrl_v()
-            click_share_link('zip')
-            back_to_ship(current_xianguanjia_hwnd)
-            break
-
-        # 检测第四个
-        pyautogui.moveTo(1120, 594)
-        pyautogui.click()
-        ctrl_c()
-        bookname_four = pyperclip.paste()
-        res_four = match_book_file(current_book_info['ss_number'], bookname_four)
-        if res_four:
-            book_rename = current_book_info['book_name'] + "_" + current_book_info['ss_number']
-            pyperclip.copy(book_rename)
-            ctrl_v()
-            click_share_link('zip')
-            back_to_ship(current_xianguanjia_hwnd)
-            break
+        for pos_x, pos_y in file_positions:
+            pyautogui.moveTo(pos_x, pos_y)
+            pyautogui.click()
+            ctrl_c()
+            bookname = pyperclip.paste()
+            if match_book_file(current_book_info['ss_number'], bookname):
+                book_rename = current_book_info['book_name'] + "_" + current_book_info['ss_number']
+                pyperclip.copy(book_rename)
+                ctrl_v()
+                click_share_link('zip')
+                back_to_ship(current_xianguanjia_hwnd)
+                return

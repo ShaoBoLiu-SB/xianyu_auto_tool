@@ -555,6 +555,67 @@ def asure_mizhiyin_resource():
         # 3. (可选但推荐) 函数执行完毕后释放 COM 资源
         pythoncom.CoUninitialize()
 
+_auto_monitoring = False
+
+
+def auto_monitor():
+    global _auto_monitoring
+    from useless import click_active_message
+
+    while _auto_monitoring:
+        try:
+            result = click_active_message()
+            if result:
+                time.sleep(1)
+                isbn = extract_isbn_from_xianguanjia()
+                if not isbn:
+                    time.sleep(3)
+                    continue
+
+                pyperclip.copy(isbn)
+                book_info_str = get_info_from_mizhiyin()
+                if not book_info_str:
+                    time.sleep(3)
+                    continue
+
+                global current_xianguanjia_hwnd
+                net_disk_resource = chek_net_disk_resource(book_info_str)
+                if net_disk_resource:
+                    click_share_link()
+                    time.sleep(1)
+                    win32gui.ShowWindow(global_net_disk_hwnd, win32con.SW_MINIMIZE)
+                    time.sleep(1)
+                    back_to_ship(current_xianguanjia_hwnd)
+                    time.sleep(3)
+                    continue
+
+                file_type = check_file_type()
+                if file_type == 'pdf':
+                    send_pdf()
+                elif file_type == 'zip':
+                    send_zip()
+            time.sleep(3)
+        except Exception as e:
+            print(f"自动监控异常: {e}")
+            time.sleep(3)
+
+
+def start_auto_monitoring():
+    global _auto_monitoring
+    if _auto_monitoring:
+        print("⏳ 自动监控已在运行中")
+        return
+    _auto_monitoring = True
+    threading.Thread(target=auto_monitor, daemon=True).start()
+    print("🚀 自动监控已启动")
+
+
+def stop_auto_monitoring():
+    global _auto_monitoring
+    _auto_monitoring = False
+    print("⏹️ 自动监控已停止")
+
+
 # --- 下面是创建 UI 界面的代码 ---
 
 # 全局热键常量
@@ -562,6 +623,8 @@ MOD_CONTROL = 0x0002
 WM_HOTKEY = 0x0312
 VK_F1 = 0x70
 VK_F2 = 0x71
+VK_F11 = 0x7A
+VK_F12 = 0x7B
 HOTKEY_ID_AUTO_SHIP = 1001
 HOTKEY_ID_MANUAL_SHIP = 1002
 
@@ -594,6 +657,12 @@ def register_global_hotkeys(root):
                     return 1
                 elif vk == VK_F2:
                     threading.Thread(target=asure_mizhiyin_resource, daemon=True).start()
+                    return 1
+                elif vk == VK_F11:
+                    threading.Thread(target=start_auto_monitoring, daemon=True).start()
+                    return 1
+                elif vk == VK_F12:
+                    threading.Thread(target=stop_auto_monitoring, daemon=True).start()
                     return 1
         return user32.CallNextHookEx(0, nCode, wParam, lParam)
 
@@ -693,7 +762,7 @@ def create_ui():
                            fg="white", font=("微软雅黑", 16, "bold"))
     title_label.pack(expand=True)
 
-    btn_frame = tk.Frame(root, bg="#FFF5F5", pady=20)
+    btn_frame = tk.Frame(root, bg="#FFF5F5", pady=(20, 5))
     btn_frame.pack(fill=tk.X)
 
     btn1 = RoundedButton(btn_frame, "🚀 自动发货", auto_ship,
@@ -706,10 +775,23 @@ def create_ui():
                          width=190, height=45, radius=22)
     btn2.canvas.pack(side=tk.RIGHT, padx=(10, 35))
 
+    auto_frame = tk.Frame(root, bg="#FFF5F5", pady=(5, 10))
+    auto_frame.pack(fill=tk.X)
+
+    btn_start = RoundedButton(auto_frame, "▶ 开始自动发货", start_auto_monitoring,
+                              bg="#48BB78", hover_bg="#38A169",
+                              width=190, height=45, radius=22)
+    btn_start.canvas.pack(side=tk.LEFT, padx=(35, 10))
+
+    btn_stop = RoundedButton(auto_frame, "⏹ 停止自动发货", stop_auto_monitoring,
+                             bg="#A0AEC0", hover_bg="#718096",
+                             width=190, height=45, radius=22)
+    btn_stop.canvas.pack(side=tk.RIGHT, padx=(10, 35))
+
     shortcut_frame = tk.Frame(root, bg="#FFF5F5")
     shortcut_frame.pack(fill=tk.X, pady=(0, 5))
 
-    tk.Label(shortcut_frame, text="全局快捷键:  Ctrl+F1 自动发货  |  Ctrl+F2 手动查书发货",
+    tk.Label(shortcut_frame, text="Ctrl+F1 自动发货  |  Ctrl+F2 手动发货  |  Ctrl+F11 开始自动  |  Ctrl+F12 停止自动",
              bg="#FFF5F5", fg="#999", font=("微软雅黑", 9)).pack()
 
     register_global_hotkeys(root)

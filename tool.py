@@ -32,19 +32,11 @@ def activate_window(hwnd):
 
     user32.AttachThreadInput(current_tid, target_tid, 1)
 
-    try:
-        win32gui.SetForegroundWindow(hwnd)
-    except Exception:
-        win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
-        win32gui.SetWindowPos(hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0,
-                              win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_SHOWWINDOW)
-        win32gui.SetWindowPos(hwnd, win32con.HWND_NOTOPMOST, 0, 0, 0, 0,
-                              win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_SHOWWINDOW)
-        win32gui.SetForegroundWindow(hwnd)
-
-    win32gui.SetActiveWindow(hwnd)
-    win32gui.BringWindowToTop(hwnd)
+    user32.SetForegroundWindow(hwnd)
+    user32.SetActiveWindow(hwnd)
+    user32.BringWindowToTop(hwnd)
     win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+
     user32.AttachThreadInput(current_tid, target_tid, 0)
 
     print("窗口已激活到前台！")
@@ -248,17 +240,26 @@ def click_share_link(zip=None):
         time.sleep(1)
         detect_share_success()
     else:
-        pyautogui.click(1430, 215)  # 右上角分享
+        pyautogui.click(1430, 215)
         time.sleep(2)
-        pyautogui.click(1270, 750)  # 分享按钮
+        pyautogui.click(1270, 750)
         time.sleep(1)
-        # 这里要做一个检测 是不是分享成功了
-        # 0BD6A7 检测有没有这个颜色  928 372
         detect_share_success()
-        # 如果没有检测到 就是一直死循环 不会推出的
     pyautogui.hotkey('alt', 'f4')
     full_address = pyperclip.paste()
+    if not full_address or "pan.baidu.com" not in full_address:
+        print(f"⚠️ 未获取到有效分享链接(当前剪贴板: {full_address[:50]})，重试一次")
+        time.sleep(1)
+        pyautogui.click(1270, 750)
+        time.sleep(1)
+        detect_share_success()
+        pyautogui.hotkey('alt', 'f4')
+        full_address = pyperclip.paste()
+        if not full_address or "pan.baidu.com" not in full_address:
+            print(f"❌ 重试后仍未获取到有效分享链接，跳过")
+            return None
     print(f"当前分享链接为: {full_address}")
+    return full_address
 
 
 # 检测是不是分享成功了
@@ -272,6 +273,7 @@ def detect_share_success():
             return
         if check_color_in_region(target_color, region, 15):
             print("✅ 检测到目标颜色！分享成功。")
+            time.sleep(0.8)
             break
         else:
             print("没有分享成功，重试...")
@@ -283,8 +285,11 @@ def detect_share_success():
 def back_to_ship(hwnd):
     minimize_baidu_netdisk()
 
-    # 把从网盘里面拿的链接处理下 去掉书名
     net_disk_link = pyperclip.paste()
+    if not net_disk_link or "pan.baidu.com" not in net_disk_link:
+        print(f"❌ 剪贴板中无有效分享链接，跳过发货")
+        return
+
     net_disk_link = remove_pdf_prefix(net_disk_link)
     pyperclip.copy(net_disk_link)
 

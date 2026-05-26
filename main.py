@@ -16,7 +16,8 @@ import pythoncom
 import numpy as np
 import pygetwindow as gw
 import tkinter as tk
-from tkinter import scrolledtext
+from tkinter import ttk
+
 
 from tool import match_template, find_target_hwnd, ctrl_c, get_bookname_ss, ctrl_a, \
     ctrl_v, match_book_file, click_share_link, back_to_ship, check_file_type, detect_net_disk_progress, detect_unzip, \
@@ -236,6 +237,8 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
     if zip:
         # 先点击其他这里 找到zip
         pyautogui.click(505, 220)
+        pyautogui.press('esc')
+        time.sleep(0.1)
         # 点击第一个重命名 然后f2拿到书籍信息 检测ss和书名是不是匹配的
         pyautogui.click(942, 315)
         ctrl_c()
@@ -246,6 +249,8 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
             print('✨第一个就是')
             return True
 
+    pyautogui.press('esc')
+    time.sleep(0.1)
     pyautogui.click(905, 315)
     ctrl_c()
     first_result = pyperclip.paste()
@@ -256,6 +261,8 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
         print('✨第一个就是')
         return True
 
+    pyautogui.press('esc')
+    time.sleep(0.1)
     pyautogui.click(904, 374)
     ctrl_c()
     second_result = pyperclip.paste()
@@ -265,6 +272,8 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
         print('✨第二个就是')
         return True
 
+    pyautogui.press('esc')
+    time.sleep(0.1)
     pyautogui.click(905, 432)
     ctrl_c()
     third_result = pyperclip.paste()
@@ -558,42 +567,118 @@ def asure_mizhiyin_resource():
 _auto_monitoring = False
 
 
+class Watchdog:
+    def __init__(self, timeout=120):
+        self.timeout = timeout
+        self.last_feed = time.time()
+        self.expired = False
+        self._monitor_thread = None
+
+    def feed(self):
+        self.last_feed = time.time()
+
+    def start(self):
+        self.last_feed = time.time()
+        self.expired = False
+        def _run():
+            while _auto_monitoring and not self.expired:
+                if time.time() - self.last_feed > self.timeout:
+                    self.expired = True
+                    print("⏰ 看门狗超时！当前流程已卡住2分钟")
+                    return
+                time.sleep(1)
+        self._monitor_thread = threading.Thread(target=_run, daemon=True)
+        self._monitor_thread.start()
+
+
+def _send_watchdog_error(active_window):
+    """看门狗超时后给客户发送异常通知"""
+    try:
+        pyautogui.click(active_window.left + 500, active_window.top + 765)
+        time.sleep(0.3)
+        pyperclip.copy("抱歉，当前发货流程异常，AI托管已自动跳过，明天早9点客服会给您处理。")
+        time.sleep(0.2)
+        ctrl_v()
+        time.sleep(0.3)
+        pyautogui.press('enter')
+        print("📨 已发送发货异常通知")
+    except Exception as e:
+        print(f"发送异常通知失败: {e}")
+
+
 def auto_monitor():
     global _auto_monitoring
-    from useless import click_active_message
+    from useless import click_active_message, recheck_shop_messages
 
     while _auto_monitoring:
         try:
             result = click_active_message()
-            if result:
-                time.sleep(1)
-                isbn = extract_isbn_from_xianguanjia()
-                if not isbn:
-                    time.sleep(3)
-                    continue
+            if result is True:
+                wd = Watchdog(120)
+                wd.start()
+                wd.feed()
+                while _auto_monitoring:
+                    if wd.expired:
+                        try:
+                            win = gw.getActiveWindow()
+                            if win:
+                                _send_watchdog_error(win)
+                        except:
+                            pass
+                        break
 
-                pyperclip.copy(isbn)
-                book_info_str = get_info_from_mizhiyin()
-                if not book_info_str:
-                    time.sleep(3)
-                    continue
-
-                global current_xianguanjia_hwnd
-                net_disk_resource = chek_net_disk_resource(book_info_str)
-                if net_disk_resource:
-                    click_share_link()
                     time.sleep(1)
-                    win32gui.ShowWindow(global_net_disk_hwnd, win32con.SW_MINIMIZE)
-                    time.sleep(1)
-                    back_to_ship(current_xianguanjia_hwnd)
-                    time.sleep(3)
-                    continue
+                    isbn = extract_isbn_from_xianguanjia()
+                    if not isbn:
+                        time.sleep(3)
+                        break
+                    wd.feed()
 
-                file_type = check_file_type()
-                if file_type == 'pdf':
-                    send_pdf()
-                elif file_type == 'zip':
-                    send_zip()
+                    pyperclip.copy(isbn)
+                    book_info_str = get_info_from_mizhiyin()
+                    if not book_info_str:
+                        time.sleep(3)
+                        break
+                    wd.feed()
+
+                    global current_xianguanjia_hwnd
+                    net_disk_resource = chek_net_disk_resource(book_info_str)
+                    if net_disk_resource:
+                        click_share_link()
+                        time.sleep(1)
+                        win32gui.ShowWindow(global_net_disk_hwnd, win32con.SW_MINIMIZE)
+                        time.sleep(1)
+                        back_to_ship(current_xianguanjia_hwnd)
+                        time.sleep(3)
+                        wd.feed()
+                        more = recheck_shop_messages()
+                        if more is True:
+                            continue
+                        break
+
+                    file_type = check_file_type()
+                    if file_type == 'pdf':
+                        send_pdf()
+                    elif file_type == 'zip':
+                        send_zip()
+                    wd.feed()
+
+                    more = recheck_shop_messages()
+                    if more is True:
+                        continue
+                    break
+            if result is not None:
+                hwnd = current_xianguanjia_hwnd
+                if not hwnd:
+                    try:
+                        hwnd = gw.getActiveWindow()._hWnd
+                    except:
+                        hwnd = None
+                if hwnd:
+                    win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
+                    print("📦 闲管家已最小化，等待新消息")
+                    if hwnd == current_xianguanjia_hwnd:
+                        current_xianguanjia_hwnd = None
             time.sleep(3)
         except Exception as e:
             print(f"自动监控异常: {e}")
@@ -702,8 +787,9 @@ def unregister_global_hotkeys():
 
 
 class RoundedButton:
-    def __init__(self, parent, text, command, bg="#FF6B6B", fg="white",
-                 hover_bg="#E85A5A", disabled_bg="#CBD5E0",
+    def __init__(self, parent, text, command, bg="#3A3A3C", fg="white",
+                 hover_bg="#48484A", disabled_bg="#2C2C2E", disabled_fg="#636366",
+                 icon_type=None,
                  width=200, height=45, radius=22):
         self.parent = parent
         self.text = text
@@ -712,6 +798,8 @@ class RoundedButton:
         self.fg = fg
         self.hover_bg = hover_bg
         self.disabled_bg = disabled_bg
+        self.disabled_fg = disabled_fg
+        self.icon_type = icon_type
         self.width = width
         self.height = height
         self.radius = radius
@@ -722,18 +810,41 @@ class RoundedButton:
                                  bg=parent_bg, highlightthickness=0, bd=0,
                                  cursor="hand2")
 
-        self._draw(bg)
+        self._draw(bg, fg)
 
         self.canvas.bind("<Button-1>", self._on_click)
         self.canvas.bind("<Enter>", self._on_enter)
         self.canvas.bind("<Leave>", self._on_leave)
 
-    def _draw(self, color):
+    def _draw_icon(self, cx, cy):
+        circle_colors = {
+            "green": "#34C759",
+            "blue": "#007AFF",
+            "red": "#FF3B30",
+            "orange": "#FF9500",
+        }
+        if self.icon_type in circle_colors:
+            dot_color = circle_colors[self.icon_type]
+            r = 5
+            self.canvas.create_oval(cx - r, cy - r, cx + r, cy + r, fill=dot_color, outline=dot_color)
+
+    def _draw(self, color, text_color=None):
+        if text_color is None:
+            text_color = self.fg
         self.canvas.delete("all")
         points = self._rounded_rect_points(0, 0, self.width, self.height, self.radius)
         self.canvas.create_polygon(points, fill=color, outline=color, smooth=True)
-        self.canvas.create_text(self.width / 2, self.height / 2, text=self.text,
-                                 fill=self.fg, font=("微软雅黑", 11))
+
+        if self.icon_type:
+            icon_x = 26
+            icon_y = self.height // 2
+            self._draw_icon(icon_x, icon_y)
+            self.canvas.create_text(icon_x + 18, icon_y, text=self.text,
+                                     fill=text_color, font=("微软雅黑", 11),
+                                     anchor="w")
+        else:
+            self.canvas.create_text(self.width / 2, self.height / 2, text=self.text,
+                                     fill=text_color, font=("微软雅黑", 11))
 
     def _rounded_rect_points(self, x1, y1, x2, y2, r):
         return [
@@ -761,10 +872,10 @@ class RoundedButton:
         self.enabled = enabled
         if enabled:
             self.canvas.config(cursor="hand2")
-            self._draw(self.bg)
+            self._draw(self.bg, self.fg)
         else:
             self.canvas.config(cursor="no")
-            self._draw(self.disabled_bg)
+            self._draw(self.disabled_bg, self.disabled_fg)
 
 
 class PrintToBox:
@@ -796,69 +907,126 @@ class PrintToBox:
 def create_ui():
     root = tk.Tk()
     root.title("闲鱼自动发货助手")
-    root.geometry("480x580")
-    root.configure(bg="#FFF5F5")
+    root.geometry("480x560")
+    root.configure(bg="#1C1C1E")
 
-    title_frame = tk.Frame(root, bg="#FF6B6B", height=60)
+    title_frame = tk.Frame(root, bg="#2C2C2E", height=55)
     title_frame.pack(fill=tk.X)
     title_frame.pack_propagate(False)
 
-    title_label = tk.Label(title_frame, text="📦 闲鱼自动发货助手", bg="#FF6B6B",
-                           fg="white", font=("微软雅黑", 16, "bold"))
-    title_label.pack(expand=True)
+    title_center = tk.Frame(title_frame, bg="#2C2C2E")
+    title_center.place(relx=0.5, rely=0.5, anchor="center")
 
-    btn_frame = tk.Frame(root, bg="#FFF5F5", pady=20)
+    title_icon = tk.Label(title_center, text="⚡", bg="#2C2C2E",
+                          fg="#FFD700", font=("微软雅黑", 14))
+    title_icon.pack(side=tk.LEFT, padx=(0, 4))
+    title_label = tk.Label(title_center, text="闲鱼自动发货助手", bg="#2C2C2E",
+                           fg="#F2F2F7", font=("微软雅黑", 15, "bold"))
+    title_label.pack(side=tk.LEFT)
+
+    # ========== 快捷操作区 ==========
+    section1 = tk.Frame(root, bg="#1C1C1E")
+    section1.pack(fill=tk.X, pady=(12, 2))
+
+    group_label1 = tk.Label(section1, text="▎快捷操作", bg="#1C1C1E",
+                            fg="#AEAEB2", font=("微软雅黑", 9, "bold"),
+                            anchor="w")
+    group_label1.pack(fill=tk.X, padx=30, pady=(0, 6))
+
+    btn_frame = tk.Frame(root, bg="#1C1C1E")
     btn_frame.pack(fill=tk.X)
 
-    btn1 = RoundedButton(btn_frame, "🚀 自动发货", auto_ship,
-                         bg="#FF6B6B", hover_bg="#E85A5A",
-                         width=190, height=45, radius=22)
-    btn1.canvas.pack(side=tk.LEFT, padx=(35, 10))
+    btn_inner = tk.Frame(btn_frame, bg="#1C1C1E")
+    btn_inner.pack(expand=True)
 
-    btn2 = RoundedButton(btn_frame, "📖 手动查书发货", asure_mizhiyin_resource,
-                         bg="#4ECDC4", hover_bg="#3DBDB5",
-                         width=190, height=45, radius=22)
-    btn2.canvas.pack(side=tk.RIGHT, padx=(10, 35))
+    btn1 = RoundedButton(btn_inner, "自动发货", auto_ship,
+                         bg="#3A3A3C", hover_bg="#48484A", icon_type="green",
+                         width=185, height=42, radius=21)
+    btn1.canvas.pack(side=tk.LEFT, padx=5)
 
-    auto_frame = tk.Frame(root, bg="#FFF5F5", pady=10)
+    btn2 = RoundedButton(btn_inner, "手动查书发货", asure_mizhiyin_resource,
+                         bg="#3A3A3C", hover_bg="#48484A", icon_type="blue",
+                         width=185, height=42, radius=21)
+    btn2.canvas.pack(side=tk.LEFT, padx=5)
+
+    shortcut1 = tk.Frame(root, bg="#1C1C1E")
+    shortcut1.pack(fill=tk.X, pady=(2, 8))
+    tk.Label(shortcut1, text="Ctrl+F1 自动发货          Ctrl+F2 手动查书发货",
+             bg="#1C1C1E", fg="#636366", font=("微软雅黑", 9)).pack()
+
+    # ========== AI 自动托管区 ==========
+    section2 = tk.Frame(root, bg="#1C1C1E")
+    section2.pack(fill=tk.X, pady=(2, 2))
+
+    group_label2 = tk.Label(section2, text="▎AI 自动托管", bg="#1C1C1E",
+                            fg="#AEAEB2", font=("微软雅黑", 9, "bold"),
+                            anchor="w")
+    group_label2.pack(fill=tk.X, padx=30, pady=(0, 6))
+
+    auto_frame = tk.Frame(root, bg="#1C1C1E")
     auto_frame.pack(fill=tk.X)
 
-    btn_start_ai = RoundedButton(auto_frame, "🤖 AI托管发货", start_auto_monitoring,
-                                 bg="#48BB78", hover_bg="#38A169", disabled_bg="#CBD5E0",
-                                 width=190, height=45, radius=22)
-    btn_start_ai.canvas.pack(side=tk.LEFT, padx=(35, 10))
+    auto_inner = tk.Frame(auto_frame, bg="#1C1C1E")
+    auto_inner.pack(expand=True)
 
-    btn_stop_ai = RoundedButton(auto_frame, "⏹ 停止AI托管", stop_auto_monitoring,
-                                bg="#A0AEC0", hover_bg="#718096", disabled_bg="#CBD5E0",
-                                width=190, height=45, radius=22)
-    btn_stop_ai.canvas.pack(side=tk.RIGHT, padx=(10, 35))
+    btn_start_ai = RoundedButton(auto_inner, "开始AI托管", start_auto_monitoring,
+                                 bg="#3A3A3C", hover_bg="#48484A", icon_type="orange",
+                                 disabled_bg="#2C2C2E",
+                                 width=185, height=42, radius=21)
+    btn_start_ai.canvas.pack(side=tk.LEFT, padx=5)
+
+    btn_stop_ai = RoundedButton(auto_inner, "停止AI托管", stop_auto_monitoring,
+                                bg="#3A3A3C", hover_bg="#48484A", icon_type="red",
+                                disabled_bg="#2C2C2E",
+                                width=185, height=42, radius=21)
+    btn_stop_ai.canvas.pack(side=tk.LEFT, padx=5)
     btn_stop_ai.set_enabled(False)
 
     set_ai_buttons(btn_start_ai, btn_stop_ai)
 
-    shortcut_frame = tk.Frame(root, bg="#FFF5F5")
-    shortcut_frame.pack(fill=tk.X, pady=(0, 5))
-
-    tk.Label(shortcut_frame, text="Ctrl+F1 自动发货  |  Ctrl+F2 手动发货  |  Ctrl+F11 开始自动  |  Ctrl+F12 停止自动",
-             bg="#FFF5F5", fg="#999", font=("微软雅黑", 9)).pack()
+    shortcut2 = tk.Frame(root, bg="#1C1C1E")
+    shortcut2.pack(fill=tk.X, pady=(2, 8))
+    tk.Label(shortcut2, text="Ctrl+F11 开始AI托管    Ctrl+F12 停止AI托管",
+             bg="#1C1C1E", fg="#636366", font=("微软雅黑", 9)).pack()
 
     register_global_hotkeys(root)
 
-    log_frame = tk.Frame(root, bg="#FFF5F5")
-    log_frame.pack(padx=15, pady=15, fill=tk.BOTH, expand=True)
+    style = ttk.Style()
+    style.theme_use("clam")
+    style.configure("Dark.Vertical.TScrollbar", background="#3A3A3C", troughcolor="#2C2C2E",
+                    arrowcolor="#D1D1D6", bordercolor="#2C2C2E", lightcolor="#3A3A3C",
+                    darkcolor="#2C2C2E")
 
-    log_label = tk.Label(log_frame, text="📋 运行日志", bg="#FFF5F5",
-                         fg="#4A5568", font=("微软雅黑", 10, "bold"),
+    log_frame = tk.Frame(root, bg="#1C1C1E")
+    log_frame.pack(padx=15, pady=(0, 12), fill=tk.BOTH, expand=True)
+
+    log_label_frame = tk.Frame(log_frame, bg="#1C1C1E")
+    log_label_frame.pack(fill=tk.X, pady=(0, 4))
+
+    log_icon = tk.Label(log_label_frame, text="📋", bg="#1C1C1E",
+                        fg="#AEAEB2", font=("微软雅黑", 9))
+    log_icon.pack(side=tk.LEFT, padx=(0, 2))
+    log_label = tk.Label(log_label_frame, text="运行日志", bg="#1C1C1E",
+                         fg="#AEAEB2", font=("微软雅黑", 9, "bold"),
                          anchor="w")
-    log_label.pack(fill=tk.X, pady=5)
+    log_label.pack(side=tk.LEFT)
 
-    log_box = scrolledtext.ScrolledText(log_frame, state='normal', height=20,
-                                         bg="white", fg="#333333",
-                                         font=("Consolas", 10),
-                                         relief="flat",
-                                         highlightbackground="#FF6B6B",
-                                         highlightthickness=1.5)
-    log_box.pack(fill=tk.BOTH, expand=True)
+    log_inner = tk.Frame(log_frame, bg="#1C1C1E")
+    log_inner.pack(fill=tk.BOTH, expand=True)
+
+    log_box = tk.Text(log_inner, height=20,
+                       bg="#2C2C2E", fg="#D1D1D6",
+                       insertbackground="#D1D1D6",
+                       font=("Consolas", 10),
+                       relief="flat",
+                       highlightbackground="#2C2C2E",
+                       highlightthickness=1,
+                       bd=0)
+    log_box.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+    scrollbar = ttk.Scrollbar(log_inner, orient=tk.VERTICAL, command=log_box.yview, style="Dark.Vertical.TScrollbar")
+    scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+    log_box.config(yscrollcommand=scrollbar.set)
 
     sys.stdout = PrintToBox(log_box, root, max_lines=500)
 

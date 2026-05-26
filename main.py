@@ -600,20 +600,38 @@ def auto_monitor():
             time.sleep(3)
 
 
+start_auto_monitoring_btn = None
+stop_auto_monitoring_btn = None
+
+
+def set_ai_buttons(start_btn, stop_btn):
+    global start_auto_monitoring_btn, stop_auto_monitoring_btn
+    start_auto_monitoring_btn = start_btn
+    stop_auto_monitoring_btn = stop_btn
+
+
 def start_auto_monitoring():
     global _auto_monitoring
     if _auto_monitoring:
-        print("⏳ 自动监控已在运行中")
+        print("⏳ AI托管已在运行中")
         return
     _auto_monitoring = True
+    if start_auto_monitoring_btn:
+        start_auto_monitoring_btn.set_enabled(False)
+    if stop_auto_monitoring_btn:
+        stop_auto_monitoring_btn.set_enabled(True)
     threading.Thread(target=auto_monitor, daemon=True).start()
-    print("🚀 自动监控已启动")
+    print("🚀 AI托管已启动")
 
 
 def stop_auto_monitoring():
     global _auto_monitoring
     _auto_monitoring = False
-    print("⏹️ 自动监控已停止")
+    if stop_auto_monitoring_btn:
+        stop_auto_monitoring_btn.set_enabled(False)
+    if start_auto_monitoring_btn:
+        start_auto_monitoring_btn.set_enabled(True)
+    print("⏹️ AI托管已停止")
 
 
 # --- 下面是创建 UI 界面的代码 ---
@@ -685,16 +703,19 @@ def unregister_global_hotkeys():
 
 class RoundedButton:
     def __init__(self, parent, text, command, bg="#FF6B6B", fg="white",
-                 hover_bg="#E85A5A", width=200, height=45, radius=22):
+                 hover_bg="#E85A5A", disabled_bg="#CBD5E0",
+                 width=200, height=45, radius=22):
         self.parent = parent
         self.text = text
         self.command = command
         self.bg = bg
         self.fg = fg
         self.hover_bg = hover_bg
+        self.disabled_bg = disabled_bg
         self.width = width
         self.height = height
         self.radius = radius
+        self.enabled = True
 
         parent_bg = parent.cget('bg')
         self.canvas = tk.Canvas(parent, width=width, height=height,
@@ -704,8 +725,8 @@ class RoundedButton:
         self._draw(bg)
 
         self.canvas.bind("<Button-1>", self._on_click)
-        self.canvas.bind("<Enter>", lambda e: self._draw(self.hover_bg))
-        self.canvas.bind("<Leave>", lambda e: self._draw(self.bg))
+        self.canvas.bind("<Enter>", self._on_enter)
+        self.canvas.bind("<Leave>", self._on_leave)
 
     def _draw(self, color):
         self.canvas.delete("all")
@@ -724,17 +745,41 @@ class RoundedButton:
             x1, y1 + r, x1, y1,
         ]
 
+    def _on_enter(self, event):
+        if self.enabled:
+            self._draw(self.hover_bg)
+
+    def _on_leave(self, event):
+        if self.enabled:
+            self._draw(self.bg)
+
     def _on_click(self, event):
-        if self.command:
+        if self.enabled and self.command:
             threading.Thread(target=self.command, daemon=True).start()
+
+    def set_enabled(self, enabled):
+        self.enabled = enabled
+        if enabled:
+            self.canvas.config(cursor="hand2")
+            self._draw(self.bg)
+        else:
+            self.canvas.config(cursor="no")
+            self._draw(self.disabled_bg)
 
 
 class PrintToBox:
-    def __init__(self, text_widget, max_lines=500):
+    def __init__(self, text_widget, root, max_lines=500):
         self.text_widget = text_widget
+        self.root = root
         self.max_lines = max_lines
 
     def write(self, message):
+        if threading.current_thread() is threading.main_thread():
+            self._insert(message)
+        else:
+            self.root.after(0, self._insert, message)
+
+    def _insert(self, message):
         self.text_widget.insert(tk.END, message)
 
         current_lines = int(self.text_widget.index('end-1c').split('.')[0])
@@ -762,7 +807,7 @@ def create_ui():
                            fg="white", font=("微软雅黑", 16, "bold"))
     title_label.pack(expand=True)
 
-    btn_frame = tk.Frame(root, bg="#FFF5F5", pady=(20, 5))
+    btn_frame = tk.Frame(root, bg="#FFF5F5", pady=20)
     btn_frame.pack(fill=tk.X)
 
     btn1 = RoundedButton(btn_frame, "🚀 自动发货", auto_ship,
@@ -775,18 +820,21 @@ def create_ui():
                          width=190, height=45, radius=22)
     btn2.canvas.pack(side=tk.RIGHT, padx=(10, 35))
 
-    auto_frame = tk.Frame(root, bg="#FFF5F5", pady=(5, 10))
+    auto_frame = tk.Frame(root, bg="#FFF5F5", pady=10)
     auto_frame.pack(fill=tk.X)
 
-    btn_start = RoundedButton(auto_frame, "▶ 开始自动发货", start_auto_monitoring,
-                              bg="#48BB78", hover_bg="#38A169",
-                              width=190, height=45, radius=22)
-    btn_start.canvas.pack(side=tk.LEFT, padx=(35, 10))
+    btn_start_ai = RoundedButton(auto_frame, "🤖 AI托管发货", start_auto_monitoring,
+                                 bg="#48BB78", hover_bg="#38A169", disabled_bg="#CBD5E0",
+                                 width=190, height=45, radius=22)
+    btn_start_ai.canvas.pack(side=tk.LEFT, padx=(35, 10))
 
-    btn_stop = RoundedButton(auto_frame, "⏹ 停止自动发货", stop_auto_monitoring,
-                             bg="#A0AEC0", hover_bg="#718096",
-                             width=190, height=45, radius=22)
-    btn_stop.canvas.pack(side=tk.RIGHT, padx=(10, 35))
+    btn_stop_ai = RoundedButton(auto_frame, "⏹ 停止AI托管", stop_auto_monitoring,
+                                bg="#A0AEC0", hover_bg="#718096", disabled_bg="#CBD5E0",
+                                width=190, height=45, radius=22)
+    btn_stop_ai.canvas.pack(side=tk.RIGHT, padx=(10, 35))
+    btn_stop_ai.set_enabled(False)
+
+    set_ai_buttons(btn_start_ai, btn_stop_ai)
 
     shortcut_frame = tk.Frame(root, bg="#FFF5F5")
     shortcut_frame.pack(fill=tk.X, pady=(0, 5))
@@ -797,12 +845,12 @@ def create_ui():
     register_global_hotkeys(root)
 
     log_frame = tk.Frame(root, bg="#FFF5F5")
-    log_frame.pack(padx=15, pady=(0, 15), fill=tk.BOTH, expand=True)
+    log_frame.pack(padx=15, pady=15, fill=tk.BOTH, expand=True)
 
     log_label = tk.Label(log_frame, text="📋 运行日志", bg="#FFF5F5",
                          fg="#4A5568", font=("微软雅黑", 10, "bold"),
                          anchor="w")
-    log_label.pack(fill=tk.X, pady=(0, 5))
+    log_label.pack(fill=tk.X, pady=5)
 
     log_box = scrolledtext.ScrolledText(log_frame, state='normal', height=20,
                                          bg="white", fg="#333333",
@@ -812,7 +860,7 @@ def create_ui():
                                          highlightthickness=1.5)
     log_box.pack(fill=tk.BOTH, expand=True)
 
-    sys.stdout = PrintToBox(log_box, max_lines=500)
+    sys.stdout = PrintToBox(log_box, root, max_lines=500)
 
     root.mainloop()
 

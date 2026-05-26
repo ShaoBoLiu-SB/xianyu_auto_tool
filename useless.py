@@ -1,8 +1,10 @@
 import cv2, pyautogui, time
 import numpy as np
 import pygetwindow as gw
-from main import match_order_status
+import sys
 from tool import find_message_red_dot_and_click
+
+match_order_status = sys.modules['__main__'].match_order_status
 
 # 任务栏消息检测
 def task_message_detect():

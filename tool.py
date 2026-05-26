@@ -31,9 +31,20 @@ def activate_window(hwnd):
     target_tid = win32process.GetWindowThreadProcessId(hwnd)[0]
 
     user32.AttachThreadInput(current_tid, target_tid, 1)
-    win32gui.SetForegroundWindow(hwnd)
+
+    try:
+        win32gui.SetForegroundWindow(hwnd)
+    except Exception:
+        win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+        win32gui.SetWindowPos(hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0,
+                              win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_SHOWWINDOW)
+        win32gui.SetWindowPos(hwnd, win32con.HWND_NOTOPMOST, 0, 0, 0, 0,
+                              win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_SHOWWINDOW)
+        win32gui.SetForegroundWindow(hwnd)
+
     win32gui.SetActiveWindow(hwnd)
     win32gui.BringWindowToTop(hwnd)
+    win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
     user32.AttachThreadInput(current_tid, target_tid, 0)
 
     print("窗口已激活到前台！")

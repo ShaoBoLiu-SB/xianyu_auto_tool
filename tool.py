@@ -9,8 +9,34 @@ import re
 import pyperclip
 import traceback
 import pygame
+import win32process
+import ctypes
 
 baidu_net_disk_hwnd = None
+
+
+def activate_window(hwnd):
+    """使用 AttachThreadInput 可靠地将窗口激活到前台"""
+    if not win32gui.IsWindow(hwnd):
+        print("句柄无效，窗口可能已经关闭了")
+        return
+
+    if win32gui.IsIconic(hwnd):
+        print("窗口当前是最小化的，正在还原...")
+        win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    current_tid = kernel32.GetCurrentThreadId()
+    target_tid = win32process.GetWindowThreadProcessId(hwnd)[0]
+
+    user32.AttachThreadInput(current_tid, target_tid, 1)
+    win32gui.SetForegroundWindow(hwnd)
+    win32gui.SetActiveWindow(hwnd)
+    win32gui.BringWindowToTop(hwnd)
+    user32.AttachThreadInput(current_tid, target_tid, 0)
+
+    print("窗口已激活到前台！")
 
 
 def play_alert(sound_file, fadeout_ms=3000):
@@ -22,22 +48,7 @@ def play_alert(sound_file, fadeout_ms=3000):
 
 # 显示窗口
 def setWindowActive(hwnd):
-    # 1. 检查窗口是否存在
-    if win32gui.IsWindow(hwnd):
-
-        # 2. 关键步骤：如果窗口是最小化状态，必须先“还原”
-        # SW_RESTORE = 9，意思是恢复窗口并保持原有大小/位置
-        if win32gui.IsIconic(hwnd):
-            print("窗口当前是最小化的，正在还原...")
-            win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
-            time.sleep(0.1)  # 稍微停顿一下，给系统一点反应时间
-
-        # 3. 将窗口拉到最前台
-        win32gui.SetForegroundWindow(hwnd)
-        print("窗口已激活到前台！")
-
-    else:
-        print("句柄无效，窗口可能已经关闭了")
+    activate_window(hwnd)
 
 
 # 找到百度网盘句柄函数
@@ -243,7 +254,11 @@ def click_share_link(zip=None):
 def detect_share_success():
     target_color = (11, 214, 167)
     region = (888, 333, 90, 90)
+    timeout_start = time.time()
     while True:
+        if time.time() - timeout_start > 30:
+            print("⏰ 分享检测超时(30秒)，跳过")
+            return
         if check_color_in_region(target_color, region, 15):
             print("✅ 检测到目标颜色！分享成功。")
             break
@@ -263,8 +278,7 @@ def back_to_ship(hwnd):
     pyperclip.copy(net_disk_link)
 
     time.sleep(2)
-    win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
-    win32gui.SetForegroundWindow(hwnd)
+    activate_window(hwnd)
     left, top, right, bottom = win32gui.GetWindowRect(hwnd)
     pyautogui.click(left + 800, top + 770)
     time.sleep(.5)
@@ -298,8 +312,7 @@ def check_file_type():
         exit()
 
     mizhiyin_hwnd = find_target_hwnd('觅知音1.0')
-    win32gui.ShowWindow(mizhiyin_hwnd, win32con.SW_RESTORE)
-    win32gui.SetForegroundWindow(mizhiyin_hwnd)
+    activate_window(mizhiyin_hwnd)
     left, top, right, bottom = win32gui.GetWindowRect(mizhiyin_hwnd)
 
     # 2. 截取屏幕目标区域
@@ -399,8 +412,7 @@ def detect_unzip():
     if not ebook_file_folder_hwnd:
         print(f"没有找到对应句柄窗口！")
         return
-    win32gui.ShowWindow(ebook_file_folder_hwnd, win32con.SW_RESTORE)
-    win32gui.SetForegroundWindow(ebook_file_folder_hwnd)
+    activate_window(ebook_file_folder_hwnd)
     left, top, right, bottom = win32gui.GetWindowRect(ebook_file_folder_hwnd)
     print("✅ 电子书1窗口已激活到前台！")
 
@@ -412,8 +424,11 @@ def detect_unzip():
     my_region = (x+9, y+4, 70, 40)
     screen = pyautogui.screenshot(region=my_region)
 
-
+    timeout_start = time.time()
     while True:
+        if time.time() - timeout_start > 120:
+            print("⏰ 解压检测超时(120秒)，跳过")
+            return
         screen = pyautogui.screenshot(region = my_region)
 
         # 2. 拿着截好的图去查颜色（这一步极快，几乎不耗时）
@@ -515,7 +530,11 @@ def check_white_point(x, y, is_zip=False):
     """
     print(f"开始监测坐标 ({x}, {y})，等待网盘内容加载...")
 
+    timeout_start = time.time()
     while True:
+        if time.time() - timeout_start > 30:
+            print("⏰ 等待网盘加载超时(30秒)，跳过")
+            break
         pixel_color = pyautogui.pixel(x, y)
         r, g, b = pixel_color
         # print(f"当前坐标 ({x}, {y}) 的颜色 RGB 值为: {pixel_color}") # 如果不想刷屏可以注释掉这行

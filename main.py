@@ -20,7 +20,8 @@ from tkinter import scrolledtext
 
 from tool import match_template, find_target_hwnd, ctrl_c, get_bookname_ss, ctrl_a, \
     ctrl_v, match_book_file, click_share_link, back_to_ship, check_file_type, detect_net_disk_progress, detect_unzip, \
-    maximize_baidu_netdisk, check_white_point, has_black_pixel, detect_red_price, recycle_check_four_file, play_alert
+    maximize_baidu_netdisk, check_white_point, has_black_pixel, detect_red_price, recycle_check_four_file, play_alert, \
+    activate_window
 
 # 当前闲管家句柄
 current_xianguanjia_hwnd = None
@@ -45,7 +46,7 @@ def match_order_status():
     # 截图并转为 OpenCV 格式
     screenshot = pyautogui.screenshot(
         region=(order_area_left, order_area_top, order_area_width, order_area_height))
-    screenshot.save('order_status.png')
+    # screenshot.save('order_status.png')
     screen_np = np.array(screenshot)
     screen_cv = cv2.cvtColor(screen_np, cv2.COLOR_RGB2BGR)
 
@@ -128,8 +129,7 @@ def get_info_from_mizhiyin():
         return None
 
     # 激活窗口并获取坐标
-    win32gui.ShowWindow(mizhiyin_hwnd, win32con.SW_RESTORE)
-    win32gui.SetForegroundWindow(mizhiyin_hwnd)
+    activate_window(mizhiyin_hwnd)
     left, top, right, bottom = win32gui.GetWindowRect(mizhiyin_hwnd)
     print("✅ 觅知音窗口已激活到前台！")
 
@@ -138,7 +138,11 @@ def get_info_from_mizhiyin():
     pyautogui.click(left + 40, top + 73)
 
     # 检测觅知音书籍信息框有没有出现书名信息
+    timeout_start = time.time()
     while True:
+        if time.time() - timeout_start > 30:
+            print("⏰ 等待超时(30秒)，觅知音未能读取剪贴板")
+            return None
         if has_black_pixel(region=(left + 15, top + 230, 60, 15)):
             print("✅ 觅知音已读取剪切板")
             break
@@ -192,7 +196,11 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
     pyautogui.click(30,132)
 
     # 这里检测1698,73 是不是这个颜色#FFF6E8 每0.5s 右上角黄色的会员
+    timeout_start = time.time()
     while True:
+        if time.time() - timeout_start > 30:
+            print("⏰ 等待页面加载超时(30秒)，跳过")
+            break
         if pyautogui.pixelMatchesColor(1698, 73, (255, 246, 232)):
             break
         time.sleep(.5)
@@ -276,8 +284,7 @@ def send_pdf():
     print(f"当前文件类型是{file_type}")
     if file_type == 'pdf':
         mizhiyin_hwnd = find_target_hwnd('觅知音1.0')
-        win32gui.ShowWindow(mizhiyin_hwnd, win32con.SW_RESTORE)
-        win32gui.SetForegroundWindow(mizhiyin_hwnd)
+        activate_window(mizhiyin_hwnd)
         left, top, right, bottom = win32gui.GetWindowRect(mizhiyin_hwnd)
 
         time.sleep(2)
@@ -294,13 +301,17 @@ def send_pdf():
 
         detect_region = (left + 311, top + 127, 25, 15)
 
+        timeout_start = time.time()
         while True:
+            if time.time() - timeout_start > 60:
+                print("⏰ 等待转存超时(60秒)，跳过")
+                break
             if has_black_pixel(region=detect_region):
                 print("✅ 觅知音转存成功")
                 break
             else:
                 print("⏳ 觅知音还没转存好嘛？")
-        time.sleep(2.5)
+            time.sleep(.5)
 
         # 转存好后 先把网盘最大化 设为活动应用
         maximize_baidu_netdisk()
@@ -316,8 +327,7 @@ def send_zip():
 
     if file_type == 'zip':
         mizhiyin_hwnd = find_target_hwnd('觅知音1.0')
-        win32gui.ShowWindow(mizhiyin_hwnd, win32con.SW_RESTORE)
-        win32gui.SetForegroundWindow(mizhiyin_hwnd)
+        activate_window(mizhiyin_hwnd)
         left, top, right, bottom = win32gui.GetWindowRect(mizhiyin_hwnd)
 
         time.sleep(2)
@@ -341,7 +351,11 @@ def send_zip():
         # 7. 检测zip转存 然后在用书名 isbn去找
         detect_region = (left + 311, top + 127, 25, 15)
 
+        timeout_start = time.time()
         while True:
+            if time.time() - timeout_start > 60:
+                print("⏰ 等待转存超时(60秒)，跳过")
+                break
             if has_black_pixel(region=detect_region):
                 print("✅ 觅知音转存成功")
                 break
@@ -419,8 +433,7 @@ def clean_ebook_folder():
     if not ebook_file_folder_hwnd:
         print(f"没有找到对应句柄窗口！")
         return
-    win32gui.ShowWindow(ebook_file_folder_hwnd, win32con.SW_RESTORE)
-    win32gui.SetForegroundWindow(ebook_file_folder_hwnd)
+    activate_window(ebook_file_folder_hwnd)
     # left, top, right, bottom = win32gui.GetWindowRect(ebook_file_folder_hwnd)
     print("✅ 电子书1窗口已激活到前台！")
     ctrl_a()
@@ -496,11 +509,7 @@ def asure_mizhiyin_resource():
 
         # 把觅知音调到前台
         mizhiyin_hwnd = find_target_hwnd('觅知音1.0')
-        win32gui.ShowWindow(mizhiyin_hwnd, win32con.SW_RESTORE)
-        # 2. 【关键步骤】先模拟发送一个 Alt 键，解除系统的前台锁定限制
-        shell = win32com.client.Dispatch("WScript.Shell")
-        shell.SendKeys('%')
-        win32gui.SetForegroundWindow(mizhiyin_hwnd)
+        activate_window(mizhiyin_hwnd)
         left, top, right, bottom = win32gui.GetWindowRect(mizhiyin_hwnd)
         time.sleep(1)
 

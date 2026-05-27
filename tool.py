@@ -8,9 +8,19 @@ import pygetwindow as gw
 import re
 import pyperclip
 import traceback
+import sys
+import os
 import pygame
 import win32process
 import ctypes
+import win32com.client
+import pythoncom
+
+
+def resource_path(relative_path):
+    if getattr(sys, 'frozen', False):
+        return os.path.join(sys._MEIPASS, relative_path)
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), relative_path)
 
 baidu_net_disk_hwnd = None
 
@@ -44,7 +54,7 @@ def activate_window(hwnd):
 
 def play_alert(sound_file, fadeout_ms=3000):
     pygame.mixer.init()
-    pygame.mixer.music.load(sound_file)
+    pygame.mixer.music.load(resource_path(sound_file))
     pygame.mixer.music.play()
     pygame.mixer.music.fadeout(fadeout_ms)
 
@@ -119,7 +129,7 @@ def find_message_red_dot_and_click(left, top, width, height, offset_x, offset_y)
 
 # 模板匹配（识别图片）
 def match_template(screen_img, template_path, threshold=0.9):
-    # 1. 读取模板图片
+    template_path = resource_path(template_path)
     template = cv2.imread(template_path)
     if template is None:
         print(f"错误：找不到模板图片 {template_path}")
@@ -320,8 +330,8 @@ def check_file_type():
     time.sleep(1)
     # 1. 加载模板图片 (你需要提前截好这两张图)
     # 确保这两张图和你要识别的屏幕区域大小比例一致
-    tpl_zip = cv2.imread('img/tpl_zip.png', 0)  # 0 表示以灰度模式读取
-    tpl_pdf = cv2.imread('img/tpl_pdf.png', 0)
+    tpl_zip = cv2.imread(resource_path('img/tpl_zip.png'), 0)
+    tpl_pdf = cv2.imread(resource_path('img/tpl_pdf.png'), 0)
 
     if tpl_zip is None or tpl_pdf is None:
         print("错误：请确保 tpl_zip.png 和 tpl_pdf.png 文件存在！")
@@ -388,6 +398,7 @@ def detect_net_disk_progress():
 
 # 重新写一个检测函数要检测坐标的（查找上传到网盘）
 def get_target_pos(screen_img, template_path, threshold=0.9):
+    template_path = resource_path(template_path)
     if not isinstance(screen_img, np.ndarray):
         screen_img = np.array(screen_img)
         screen_img = cv2.cvtColor(screen_img, cv2.COLOR_RGB2BGR)

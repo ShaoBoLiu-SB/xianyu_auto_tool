@@ -6,6 +6,7 @@ import cv2
 import win32gui
 import win32con
 import pyautogui
+pyautogui.FAILSAFE = False
 import time
 import pyperclip
 import re
@@ -237,10 +238,11 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
     if zip:
         # 先点击其他这里 找到zip
         pyautogui.click(505, 220)
+        time.sleep(0.1)
+        pyautogui.click(942, 315)
+        time.sleep(0.2)
         pyautogui.press('esc')
         time.sleep(0.1)
-        # 点击第一个重命名 然后f2拿到书籍信息 检测ss和书名是不是匹配的
-        pyautogui.click(942, 315)
         ctrl_c()
         first_result = pyperclip.paste()
         print(f"网盘第一个检索结果（zip)：{first_result}")
@@ -252,10 +254,12 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
     pyautogui.press('esc')
     time.sleep(0.1)
     pyautogui.click(905, 315)
+    time.sleep(0.2)
+    pyautogui.press('esc')
+    time.sleep(0.1)
     ctrl_c()
     first_result = pyperclip.paste()
     print(f"网盘第一个检索结果：{first_result}")
-    # first_result是网盘的书名  keyword是传入的参数
     check_res_one = match_book_file(book_message, first_result)
     if check_res_one:
         print('✨第一个就是')
@@ -264,6 +268,9 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
     pyautogui.press('esc')
     time.sleep(0.1)
     pyautogui.click(904, 374)
+    time.sleep(0.2)
+    pyautogui.press('esc')
+    time.sleep(0.1)
     ctrl_c()
     second_result = pyperclip.paste()
     print(f"网盘第二个检索结果：{second_result}")
@@ -275,6 +282,9 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
     pyautogui.press('esc')
     time.sleep(0.1)
     pyautogui.click(905, 432)
+    time.sleep(0.2)
+    pyautogui.press('esc')
+    time.sleep(0.1)
     ctrl_c()
     third_result = pyperclip.paste()
     print(f"网盘第三个检索结果：{third_result}")
@@ -572,16 +582,22 @@ class Watchdog:
         self.timeout = timeout
         self.last_feed = time.time()
         self.expired = False
+        self._stopped = False
         self._monitor_thread = None
 
     def feed(self):
         self.last_feed = time.time()
 
+    def stop(self):
+        self._stopped = True
+        self.expired = True
+
     def start(self):
         self.last_feed = time.time()
         self.expired = False
+        self._stopped = False
         def _run():
-            while _auto_monitoring and not self.expired:
+            while _auto_monitoring and not self._stopped:
                 if time.time() - self.last_feed > self.timeout:
                     self.expired = True
                     print("⏰ 看门狗超时！当前流程已卡住2分钟")
@@ -611,11 +627,12 @@ def auto_monitor():
     from useless import click_active_message, recheck_shop_messages
 
     while _auto_monitoring:
+        wd = Watchdog(150)
+        wd.start()
+        wd.feed()
         try:
             result = click_active_message()
             if result is True:
-                wd = Watchdog(120)
-                wd.start()
                 wd.feed()
                 while _auto_monitoring:
                     if wd.expired:
@@ -644,7 +661,10 @@ def auto_monitor():
                     global current_xianguanjia_hwnd
                     net_disk_resource = chek_net_disk_resource(book_info_str)
                     if net_disk_resource:
-                        click_share_link()
+                        link = click_share_link()
+                        if link is None:
+                            print("⚠️ 获取分享链接失败，跳过当前客户")
+                            break
                         time.sleep(1)
                         win32gui.ShowWindow(global_net_disk_hwnd, win32con.SW_MINIMIZE)
                         time.sleep(1)
@@ -683,6 +703,8 @@ def auto_monitor():
         except Exception as e:
             print(f"自动监控异常: {e}")
             time.sleep(3)
+        finally:
+            wd.stop()
 
 
 start_auto_monitoring_btn = None

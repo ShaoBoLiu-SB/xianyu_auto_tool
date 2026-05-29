@@ -385,6 +385,7 @@ def send_zip():
         # 这里不能直接调用这个函数了 或者加个参数 然后再函数if里面判断下
         check_res = chek_net_disk_resource(book_message, zip=True)  #
         print(f'check_res 是不是True啊{check_res}')
+        shipped = False
         if check_res:
             pyautogui.press('esc')
             time.sleep(1)
@@ -425,7 +426,27 @@ def send_zip():
                             if match_book_file(current_book_info['ss_number'], bookname):
                                 click_share_link('zip')
                                 back_to_ship(current_xianguanjia_hwnd)
-                                return
+                                shipped = True
+                                break
+        if not shipped:
+            print("⚠️ zip发货流程失败，发送异常通知")
+            try:
+                hwnd = current_xianguanjia_hwnd
+                if hwnd:
+                    win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+                    win32gui.SetForegroundWindow(hwnd)
+                    time.sleep(1)
+                    rect = win32gui.GetWindowRect(hwnd)
+                    pyautogui.click(rect[0] + 500, rect[1] + 765)
+                    time.sleep(0.3)
+                    pyperclip.copy("抱歉，当前发货流程异常，AI托管已自动跳过，请稍等客服给您处理。")
+                    time.sleep(0.2)
+                    ctrl_v()
+                    time.sleep(0.3)
+                    pyautogui.press('enter')
+                    print("📨 已发送发货异常通知")
+            except Exception as e:
+                print(f"发送异常通知失败: {e}")
 
 
 # 清理电子书文件夹
@@ -609,7 +630,7 @@ def auto_monitor():
     from useless import click_active_message, recheck_shop_messages
 
     while _auto_monitoring:
-        wd = Watchdog(150)
+        wd = Watchdog(30)
         wd.start()
         wd.feed()
         try:
@@ -713,6 +734,7 @@ def start_auto_monitoring():
     if stop_auto_monitoring_btn:
         stop_auto_monitoring_btn.set_enabled(True)
     threading.Thread(target=auto_monitor, daemon=True).start()
+    play_alert('voice/ai_on.mp3')
     print("🚀 AI托管已启动")
 
 
@@ -723,6 +745,7 @@ def stop_auto_monitoring():
         stop_auto_monitoring_btn.set_enabled(False)
     if start_auto_monitoring_btn:
         start_auto_monitoring_btn.set_enabled(True)
+    play_alert('voice/ai_off.mp3')
     print("⏹️ AI托管已停止")
 
 
@@ -768,7 +791,8 @@ def register_global_hotkeys(root):
                 elif vk == VK_F2:
                     threading.Thread(target=asure_mizhiyin_resource, daemon=True).start()
                     return 1
-                elif vk == VK_F11:
+            else:
+                if vk == VK_F11:
                     threading.Thread(target=start_auto_monitoring, daemon=True).start()
                     return 1
                 elif vk == VK_F12:
@@ -993,7 +1017,7 @@ def create_ui():
 
     shortcut2 = tk.Frame(root, bg="#1C1C1E")
     shortcut2.pack(fill=tk.X, pady=(2, 8))
-    tk.Label(shortcut2, text="Ctrl+F11 开始AI托管    Ctrl+F12 停止AI托管",
+    tk.Label(shortcut2, text="F11 开始AI托管    F12 停止AI托管",
              bg="#1C1C1E", fg="#636366", font=("微软雅黑", 9)).pack()
 
     register_global_hotkeys(root)

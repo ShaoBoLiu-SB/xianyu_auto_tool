@@ -3,6 +3,8 @@ import numpy as np
 import pygetwindow as gw
 import sys
 import pyperclip
+import win32gui
+import win32con
 from tool import find_message_red_dot_and_click, ctrl_v
 
 match_order_status = sys.modules["__main__"].match_order_status
@@ -136,7 +138,11 @@ def recheck_shop_messages():
 
     # 这里加个步骤 点击待发货 只处理待发货的消息
     pyautogui.click(active_window.left + 250, active_window.top + 118)
-    time.sleep(1)
+    time.sleep(2.5)
+    # 这里应该要加一个检测的 看下是不是加载完了
+    #
+    #
+    #！！！！！！！
 
     pyautogui.click(shop_x, shop_y)
     time.sleep(0.5)
@@ -171,9 +177,9 @@ def recheck_shop_messages():
     if res == "待发货":
         return True
     else:
-        _send_notification(active_window)
+        # _send_notification(active_window)
         time.sleep(1)
-        active_window.minimize()
+        win32gui.ShowWindow(active_window._hWnd, win32con.SW_MINIMIZE)
         time.sleep(1)
         return False
 
@@ -230,5 +236,7 @@ def click_active_message():
         print(f"✨ 匹配结果：{res}")
         if res == "待发货":
             return True
-        _send_notification(active_window)
+        time.sleep(1)
+        win32gui.ShowWindow(active_window._hWnd, win32con.SW_MINIMIZE)
+        time.sleep(1)
         return False

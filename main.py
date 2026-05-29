@@ -578,6 +578,7 @@ def asure_mizhiyin_resource():
         pythoncom.CoUninitialize()
 
 _auto_monitoring = False
+_auto_minimize = True
 
 
 class Watchdog:
@@ -700,7 +701,7 @@ def auto_monitor():
                         hwnd = None
                 except:
                     hwnd = None
-            if hwnd:
+            if hwnd and _auto_minimize:
                 win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
                 print("📦 闲管家已最小化，等待新消息")
             if hwnd == current_xianguanjia_hwnd:
@@ -1014,6 +1015,19 @@ def create_ui():
     btn_stop_ai.set_enabled(False)
 
     set_ai_buttons(btn_start_ai, btn_stop_ai)
+
+    mode_frame = tk.Frame(auto_frame, bg="#1C1C1E")
+    mode_frame.pack(fill=tk.X, pady=(4, 0))
+    minimize_label = tk.Label(mode_frame, text="🌙 晚间托管模式", fg="#D1D1D6",
+                               bg="#1C1C1E", font=("微软雅黑", 9), cursor="hand2")
+    minimize_label.pack(side=tk.LEFT, padx=(20, 0))
+
+    def toggle_minimize():
+        global _auto_minimize
+        _auto_minimize = not _auto_minimize
+        minimize_label.config(text="🌙 晚间托管模式" if _auto_minimize else "☀️ 日间托管模式")
+
+    minimize_label.bind("<Button-1>", lambda e: toggle_minimize())
 
     shortcut2 = tk.Frame(root, bg="#1C1C1E")
     shortcut2.pack(fill=tk.X, pady=(2, 8))

@@ -177,9 +177,9 @@ def recheck_shop_messages():
     if res == "待发货":
         return True
     else:
-        # _send_notification(active_window)
         time.sleep(1)
-        win32gui.ShowWindow(active_window._hWnd, win32con.SW_MINIMIZE)
+        if sys.modules["__main__"]._auto_minimize:
+            win32gui.ShowWindow(active_window._hWnd, win32con.SW_MINIMIZE)
         time.sleep(1)
         return False
 
@@ -237,6 +237,7 @@ def click_active_message():
         if res == "待发货":
             return True
         time.sleep(1)
-        win32gui.ShowWindow(active_window._hWnd, win32con.SW_MINIMIZE)
+        if sys.modules["__main__"]._auto_minimize:
+            win32gui.ShowWindow(active_window._hWnd, win32con.SW_MINIMIZE)
         time.sleep(1)
         return False

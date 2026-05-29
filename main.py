@@ -579,6 +579,7 @@ def asure_mizhiyin_resource():
 
 _auto_monitoring = False
 _auto_minimize = True
+_stop_all = False
 
 
 class Watchdog:
@@ -630,7 +631,7 @@ def auto_monitor():
     global _auto_monitoring
     from useless import click_active_message, recheck_shop_messages
 
-    while _auto_monitoring:
+    while _auto_monitoring and not _stop_all:
         wd = Watchdog(30)
         wd.start()
         wd.feed()
@@ -638,7 +639,7 @@ def auto_monitor():
             result = click_active_message()
             if result is True:
                 wd.feed()
-                while _auto_monitoring:
+                while _auto_monitoring and not _stop_all:
                     if wd.expired:
                         try:
                             win = gw.getActiveWindow()
@@ -725,11 +726,12 @@ def set_ai_buttons(start_btn, stop_btn):
 
 
 def start_auto_monitoring():
-    global _auto_monitoring
+    global _auto_monitoring, _stop_all
     if _auto_monitoring:
         print("⏳ AI托管已在运行中")
         return
     _auto_monitoring = True
+    _stop_all = False
     if start_auto_monitoring_btn:
         start_auto_monitoring_btn.set_enabled(False)
     if stop_auto_monitoring_btn:
@@ -762,6 +764,8 @@ VK_F12 = 0x7B
 HOTKEY_ID_AUTO_SHIP = 1001
 HOTKEY_ID_MANUAL_SHIP = 1002
 
+VK_RCONTROL = 0xA3
+
 _hook_handle = None
 _keyboard_hook_callback = None
 
@@ -782,22 +786,36 @@ def register_global_hotkeys(root):
 
     @LowLevelKeyboardProc
     def hook_proc(nCode, wParam, lParam):
+        global _stop_all
         if nCode >= 0 and wParam == 0x0100:
             vk = ctypes.cast(lParam, ctypes.POINTER(ctypes.c_uint)).contents.value
             ctrl_pressed = (user32.GetAsyncKeyState(0x11) & 0x8000) != 0
             if ctrl_pressed:
                 if vk == VK_F1:
+                    _stop_all = False
                     threading.Thread(target=auto_ship, daemon=True).start()
                     return 1
                 elif vk == VK_F2:
+                    _stop_all = False
                     threading.Thread(target=asure_mizhiyin_resource, daemon=True).start()
                     return 1
             else:
                 if vk == VK_F11:
+                    _stop_all = False
                     threading.Thread(target=start_auto_monitoring, daemon=True).start()
                     return 1
                 elif vk == VK_F12:
                     threading.Thread(target=stop_auto_monitoring, daemon=True).start()
+                    return 1
+                elif vk == VK_RCONTROL:
+                    global _auto_monitoring
+                    _stop_all = True
+                    _auto_monitoring = False
+                    if stop_auto_monitoring_btn:
+                        stop_auto_monitoring_btn.set_enabled(False)
+                    if start_auto_monitoring_btn:
+                        start_auto_monitoring_btn.set_enabled(True)
+                    print("🛑 检测到右Ctrl按下，所有程序已停止")
                     return 1
         return user32.CallNextHookEx(0, nCode, wParam, lParam)
 

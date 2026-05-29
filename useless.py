@@ -5,10 +5,10 @@ import sys
 import pyperclip
 from tool import find_message_red_dot_and_click, ctrl_v
 
-match_order_status = sys.modules['__main__'].match_order_status
+match_order_status = sys.modules["__main__"].match_order_status
 
 
-NOTIFICATION_TEXT = "当前客服下班时间，由ai托管自动发货，暂时只能执行发货服务，如ai发货异常，第二天早9点客服会给您发货。"
+NOTIFICATION_TEXT = "本店由ai托管自动发货，您有需要可以直接拍下订单，ai会自动处理；如有其他问题，客服稍后会为您处理"
 
 
 def _send_notification(active_window):
@@ -19,8 +19,9 @@ def _send_notification(active_window):
     time.sleep(0.2)
     ctrl_v()
     time.sleep(0.3)
-    pyautogui.press('enter')
+    pyautogui.press("enter")
     print("📨 已发送AI托管通知")
+
 
 # 任务栏消息检测
 def task_message_detect():
@@ -88,6 +89,7 @@ def message_click():
         print("ℹ️ 没有检测到消息窗口，跳过点击")
         return 0
 
+
 # 对点开的窗口进行截图(截图上方的店铺 看哪里有消息就点哪里）
 def click_active_shop():
     time.sleep(1)
@@ -106,11 +108,13 @@ def click_active_shop():
             shop_area_width = 850
             shop_area_height = 45
 
-            final_x, final_y = find_message_red_dot_and_click(shop_area_left, shop_area_top, shop_area_width,
-                                                              shop_area_height, 70, 5)
-            pyautogui.click(final_x, final_y)
+            final_x, final_y = find_message_red_dot_and_click(
+                shop_area_left, shop_area_top, shop_area_width, shop_area_height, 70, 5
+            )
             if final_x and final_y:
+                pyautogui.click(final_x, final_y)
                 return 1
+
 
 # 点击消息的红点 然后点到买家订单 准备识别订单状态
 def recheck_shop_messages():
@@ -124,10 +128,15 @@ def recheck_shop_messages():
     shop_area_width = 850
     shop_area_height = 45
 
-    shop_x, shop_y = find_message_red_dot_and_click(shop_area_left, shop_area_top, shop_area_width,
-                                                     shop_area_height, 70, 5)
+    shop_x, shop_y = find_message_red_dot_and_click(
+        shop_area_left, shop_area_top, shop_area_width, shop_area_height, 70, 5
+    )
     if not shop_x:
         return None
+
+    # 这里加个步骤 点击待发货 只处理待发货的消息
+    pyautogui.click(active_window.left + 250, active_window.top + 118)
+    time.sleep(1)
 
     pyautogui.click(shop_x, shop_y)
     time.sleep(0.5)
@@ -137,17 +146,23 @@ def recheck_shop_messages():
     message_area_width = 72
     message_area_height = 680
 
-    msg_x, msg_y = find_message_red_dot_and_click(message_area_left, message_area_top, message_area_width,
-                                                   message_area_height, 60, 71)
+    msg_x, msg_y = find_message_red_dot_and_click(
+        message_area_left,
+        message_area_top,
+        message_area_width,
+        message_area_height,
+        60,
+        71,
+    )
     if not msg_y:
-        print('是第一个消息 直接点击买家订单')
+        print("是第一个消息 直接点击买家订单")
     else:
         pyautogui.moveTo(msg_x, msg_y)
-        time.sleep(.2)
+        time.sleep(0.2)
         pyautogui.scroll(1200)
         pyautogui.click(msg_x, msg_y)
 
-    time.sleep(.2)
+    time.sleep(0.2)
     pyautogui.click(active_window.left + 1090, active_window.top + 422)
     time.sleep(2)
 
@@ -155,8 +170,12 @@ def recheck_shop_messages():
     print(f"✨ 匹配结果：{res}")
     if res == "待发货":
         return True
-    _send_notification(active_window)
-    return False
+    else:
+        _send_notification(active_window)
+        time.sleep(1)
+        active_window.minimize()
+        time.sleep(1)
+        return False
 
 
 def click_active_message():
@@ -165,24 +184,44 @@ def click_active_message():
     else:
         active_window = gw.getActiveWindow()
 
+        # 这里加个步骤 点击待发货 只处理待发货的消息
+        pyautogui.click(active_window.left + 250, active_window.top + 118)
+        time.sleep(1)
+
         message_area_left = active_window.left + 60
         message_area_top = active_window.top + 71
         message_area_width = 72
         message_area_height = 680
 
+        # 检测区域是否有消息
         screenshot = pyautogui.screenshot(
-            region=(message_area_left, message_area_top, message_area_width, message_area_height))
-        final_x, final_y = find_message_red_dot_and_click(message_area_left, message_area_top, message_area_width,
-                                                          message_area_height, 60, 71)
+            region=(
+                message_area_left,
+                message_area_top,
+                message_area_width,
+                message_area_height,
+            )
+        )
+
+        # 确定要点击的位置
+        final_x, final_y = find_message_red_dot_and_click(
+            message_area_left,
+            message_area_top,
+            message_area_width,
+            message_area_height,
+            60,
+            71,
+        )
+        # 如果没有消息 则忽略
         if not final_y:
-            print('是第一个消息 直接点击买家订单 忽略')
+            print("待发货消息为空， 应该是客户的其他需求")
         else:
             pyautogui.moveTo(final_x, final_y)
-            time.sleep(.2)
+            time.sleep(0.2)
             pyautogui.scroll(1200)
             pyautogui.click(final_x, final_y)
 
-        time.sleep(.2)
+        time.sleep(0.2)
         pyautogui.click(active_window.left + 1090, active_window.top + 422)
 
         time.sleep(2)

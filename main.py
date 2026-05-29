@@ -240,7 +240,7 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
         pyautogui.click(505, 220)
         time.sleep(0.1)
         pyautogui.click(942, 315)
-        time.sleep(0.2)
+        time.sleep(0.5)
         pyautogui.press('esc')
         time.sleep(0.1)
         ctrl_c()
@@ -254,7 +254,7 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
     pyautogui.press('esc')
     time.sleep(0.1)
     pyautogui.click(905, 315)
-    time.sleep(0.2)
+    time.sleep(0.5)
     pyautogui.press('esc')
     time.sleep(0.1)
     ctrl_c()
@@ -266,11 +266,11 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
         return True
 
     pyautogui.press('esc')
-    time.sleep(0.1)
+    time.sleep(0.5)
     pyautogui.click(904, 374)
-    time.sleep(0.2)
+    time.sleep(0.5)
     pyautogui.press('esc')
-    time.sleep(0.1)
+    time.sleep(0.5)
     ctrl_c()
     second_result = pyperclip.paste()
     print(f"网盘第二个检索结果：{second_result}")
@@ -280,11 +280,11 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
         return True
 
     pyautogui.press('esc')
-    time.sleep(0.1)
+    time.sleep(0.5)
     pyautogui.click(905, 432)
-    time.sleep(0.2)
+    time.sleep(0.5)
     pyautogui.press('esc')
-    time.sleep(0.1)
+    time.sleep(0.5)
     ctrl_c()
     third_result = pyperclip.paste()
     print(f"网盘第三个检索结果：{third_result}")
@@ -403,26 +403,6 @@ def send_zip():
                     print(f'网盘上传完成: {upload_result}')
                     if upload_result:
                         global current_book_info
-                        time.sleep(.5)
-                        pyautogui.click(271, 70)
-                        print('点击搜索框')
-                        time.sleep(1)
-                        pyperclip.copy(current_book_info['ss_number'])
-                        ctrl_v()
-                        time.sleep(4)
-                        pyautogui.click(508, 217)
-                        print('点击其他找压缩包')
-                        time.sleep(2)
-                        pyautogui.click(903, 315)
-                        time.sleep(.5)
-                        pyautogui.click(903, 315)
-                        print('点击删除压缩包')
-                        time.sleep(2)
-                        pyautogui.click(1024, 580)
-                        print('点击确认删除')
-                        time.sleep(2)
-                        pyautogui.click(1160, 412)
-                        time.sleep(1)
 
                         pyautogui.click(31, 202)
                         time.sleep(.5)
@@ -437,6 +417,8 @@ def send_zip():
                         ]
                         for pos_x, pos_y in file_positions:
                             pyautogui.moveTo(pos_x, pos_y)
+                            pyautogui.press('esc')
+                            time.sleep(.5)
                             pyautogui.click()
                             ctrl_c()
                             bookname = pyperclip.paste()
@@ -612,7 +594,7 @@ def _send_watchdog_error(active_window):
     try:
         pyautogui.click(active_window.left + 500, active_window.top + 765)
         time.sleep(0.3)
-        pyperclip.copy("抱歉，当前发货流程异常，AI托管已自动跳过，明天早9点客服会给您处理。")
+        pyperclip.copy("抱歉，当前发货流程异常，AI托管已自动跳过，请稍等客服给您处理。")
         time.sleep(0.2)
         ctrl_v()
         time.sleep(0.3)
@@ -687,18 +669,21 @@ def auto_monitor():
                     if more is True:
                         continue
                     break
-            if result is not None:
-                hwnd = current_xianguanjia_hwnd
-                if not hwnd:
-                    try:
-                        hwnd = gw.getActiveWindow()._hWnd
-                    except:
+            hwnd = current_xianguanjia_hwnd
+            if not hwnd:
+                try:
+                    win = gw.getActiveWindow()
+                    if win and ("闲管家" in win.title or "闲鱼" in win.title):
+                        hwnd = win._hWnd
+                    else:
                         hwnd = None
-                if hwnd:
-                    win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
-                    print("📦 闲管家已最小化，等待新消息")
-                    if hwnd == current_xianguanjia_hwnd:
-                        current_xianguanjia_hwnd = None
+                except:
+                    hwnd = None
+            if hwnd:
+                win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
+                print("📦 闲管家已最小化，等待新消息")
+            if hwnd == current_xianguanjia_hwnd:
+                current_xianguanjia_hwnd = None
             time.sleep(3)
         except Exception as e:
             print(f"自动监控异常: {e}")

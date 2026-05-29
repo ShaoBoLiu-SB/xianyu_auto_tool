@@ -124,7 +124,7 @@ def find_message_red_dot_and_click(left, top, width, height, offset_x, offset_y)
         return final_x, final_y
     else:
         print("ℹ️ 该区域未发现红色消息提示")
-        return 0
+        return None, None
 
 
 # 模板匹配（识别图片）

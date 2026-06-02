@@ -22,6 +22,10 @@ def resource_path(relative_path):
         return os.path.join(sys._MEIPASS, relative_path)
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), relative_path)
 
+
+def _should_stop():
+    return getattr(sys.modules.get("__main__", None), "_stop_all", False)
+
 baidu_net_disk_hwnd = None
 
 
@@ -243,6 +247,8 @@ def match_book_file(target_keyword, found_filename):
 
 # 分享链接
 def click_share_link(zip=None):
+    if _should_stop():
+        return None
     if zip:
         pyautogui.click(1336, 182)
         time.sleep(2)
@@ -255,6 +261,8 @@ def click_share_link(zip=None):
         pyautogui.click(1270, 750)
         time.sleep(1)
         detect_share_success()
+    if _should_stop():
+        return None
     pyautogui.hotkey('alt', 'f4')
     full_address = pyperclip.paste()
     if not full_address or "pan.baidu.com" not in full_address:
@@ -263,6 +271,9 @@ def click_share_link(zip=None):
         pyautogui.click(1270, 750)
         time.sleep(1)
         detect_share_success()
+        if _should_stop():
+            return None
+        time.sleep(1)  # 这里检测成功了 网盘万一粘贴慢了 就会退出 导致没粘贴上!
         pyautogui.hotkey('alt', 'f4')
         full_address = pyperclip.paste()
         if not full_address or "pan.baidu.com" not in full_address:
@@ -277,7 +288,7 @@ def detect_share_success():
     target_color = (11, 214, 167)
     region = (888, 333, 90, 90)
     timeout_start = time.time()
-    while True:
+    while not getattr(sys.modules.get("__main__", None), "_stop_all", False):
         if time.time() - timeout_start > 30:
             print("⏰ 分享检测超时(30秒)，跳过")
             return
@@ -303,6 +314,8 @@ def back_to_ship(hwnd):
     net_disk_link = remove_pdf_prefix(net_disk_link)
     pyperclip.copy(net_disk_link)
 
+    if _should_stop():
+        return
     time.sleep(2)
     activate_window(hwnd)
     left, top, right, bottom = win32gui.GetWindowRect(hwnd)
@@ -312,6 +325,8 @@ def back_to_ship(hwnd):
     time.sleep(.5)
     pyautogui.click(left + 800, top + 770)
 
+    if _should_stop():
+        return
     ctrl_v()
     pyautogui.hotkey('enter')
     pyautogui.click(left + 1385, top + 775)  # 右下角
@@ -337,7 +352,7 @@ def check_file_type():
         print("错误：请确保 tpl_zip.png 和 tpl_pdf.png 文件存在！")
         exit()
 
-    mizhiyin_hwnd = find_target_hwnd('觅知音1.0')
+    mizhiyin_hwnd = find_target_hwnd('云飞阁2.1')
     activate_window(mizhiyin_hwnd)
     left, top, right, bottom = win32gui.GetWindowRect(mizhiyin_hwnd)
 
@@ -380,7 +395,7 @@ def detect_net_disk_progress():
     # 设定你要检测的屏幕坐标点 (x, y)
     x, y = 47, 185
     print(f"开始检测坐标 ({x}, {y}) 是否出现颜色 {target_color},确定网盘是否在下载")
-    while True:
+    while not getattr(sys.modules.get("__main__", None), "_stop_all", False):
         # 获取当前坐标点的颜色
         current_color = pyautogui.pixel(x, y)
 
@@ -393,6 +408,8 @@ def detect_net_disk_progress():
             break  # 停止循环
         # 每 0.5 秒检测一次
         time.sleep(0.5)
+    if getattr(sys.modules.get("__main__", None), "_stop_all", False):
+        return False
     return True
 
 
@@ -452,7 +469,7 @@ def detect_unzip():
     screen = pyautogui.screenshot(region=my_region)
 
     timeout_start = time.time()
-    while True:
+    while not getattr(sys.modules.get("__main__", None), "_stop_all", False):
         if time.time() - timeout_start > 120:
             print("⏰ 解压检测超时(120秒)，跳过")
             return
@@ -466,7 +483,8 @@ def detect_unzip():
 
         time.sleep(0.5)  # 稍微休息一下，避免 CPU 占用率跑到 100%
 
-
+    if _should_stop():
+        return
 
     # 这里右键点击 上传到百度网盘
     pyautogui.rightClick()
@@ -558,7 +576,7 @@ def check_white_point(x, y, is_zip=False):
     print(f"开始监测坐标 ({x}, {y})，等待网盘内容加载...")
 
     timeout_start = time.time()
-    while True:
+    while not getattr(sys.modules.get("__main__", None), "_stop_all", False):
         if time.time() - timeout_start > 30:
             print("⏰ 等待网盘加载超时(30秒)，跳过")
             break
@@ -646,12 +664,16 @@ def recycle_check_four_file(current_book_info, current_xianguanjia_hwnd):
     ]
 
     for _ in range(3):
+        if getattr(sys.modules.get("__main__", None), "_stop_all", False):
+            return
         pyautogui.click(31, 202)
         time.sleep(.5)
         pyautogui.click(32, 124)
         check_white_point(155, 293)
 
         for pos_x, pos_y in file_positions:
+            if getattr(sys.modules.get("__main__", None), "_stop_all", False):
+                return
             pyautogui.moveTo(pos_x, pos_y)
             pyautogui.click()
             ctrl_c()

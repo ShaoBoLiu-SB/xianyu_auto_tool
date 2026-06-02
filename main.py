@@ -125,7 +125,7 @@ def extract_isbn_from_xianguanjia():
 # 从觅知音拿到书名和ss 然后拼接
 def get_info_from_mizhiyin():
     """切换到觅知音，提取书名和SS并返回拼接好的字符串"""
-    mizhiyin_hwnd = find_target_hwnd('觅知音1.0')
+    mizhiyin_hwnd = find_target_hwnd('云飞阁2.1')
     if not mizhiyin_hwnd:
         print("❌ 未找到觅知音窗口")
         return None
@@ -141,7 +141,7 @@ def get_info_from_mizhiyin():
 
     # 检测觅知音书籍信息框有没有出现书名信息
     timeout_start = time.time()
-    while True:
+    while not _stop_all:
         if time.time() - timeout_start > 30:
             print("⏰ 等待超时(30秒)，觅知音未能读取剪贴板")
             return None
@@ -199,7 +199,7 @@ def chek_net_disk_resource(book_message, zip=None, send_pdf=None):
 
     # 这里检测1698,73 是不是这个颜色#FFF6E8 每0.5s 右上角黄色的会员
     timeout_start = time.time()
-    while True:
+    while not _stop_all:
         if time.time() - timeout_start > 30:
             print("⏰ 等待页面加载超时(30秒)，跳过")
             break
@@ -302,7 +302,7 @@ def send_pdf():
     file_type = check_file_type()
     print(f"当前文件类型是{file_type}")
     if file_type == 'pdf':
-        mizhiyin_hwnd = find_target_hwnd('觅知音1.0')
+        mizhiyin_hwnd = find_target_hwnd('云飞阁2.1')
         activate_window(mizhiyin_hwnd)
         left, top, right, bottom = win32gui.GetWindowRect(mizhiyin_hwnd)
 
@@ -321,7 +321,7 @@ def send_pdf():
         detect_region = (left + 311, top + 127, 25, 15)
 
         timeout_start = time.time()
-        while True:
+        while not _stop_all:
             if time.time() - timeout_start > 60:
                 print("⏰ 等待转存超时(60秒)，跳过")
                 break
@@ -345,7 +345,7 @@ def send_zip():
     print(f"当前文件类型是{file_type}")
 
     if file_type == 'zip':
-        mizhiyin_hwnd = find_target_hwnd('觅知音1.0')
+        mizhiyin_hwnd = find_target_hwnd('云飞阁2.1')
         activate_window(mizhiyin_hwnd)
         left, top, right, bottom = win32gui.GetWindowRect(mizhiyin_hwnd)
 
@@ -371,7 +371,7 @@ def send_zip():
         detect_region = (left + 311, top + 127, 25, 15)
 
         timeout_start = time.time()
-        while True:
+        while not _stop_all:
             if time.time() - timeout_start > 60:
                 print("⏰ 等待转存超时(60秒)，跳过")
                 break
@@ -382,7 +382,8 @@ def send_zip():
                 print("⏳ 觅知音还没转存好嘛？")
             time.sleep(.5)
 
-        # 这里不能直接调用这个函数了 或者加个参数 然后再函数if里面判断下
+        if _stop_all:
+            return
         check_res = chek_net_disk_resource(book_message, zip=True)  #
         print(f'check_res 是不是True啊{check_res}')
         shipped = False
@@ -405,6 +406,7 @@ def send_zip():
                     if upload_result:
                         global current_book_info
 
+                        # 点传输再点首页 刷新下网盘
                         pyautogui.click(31, 202)
                         time.sleep(.5)
                         pyautogui.click(32, 124)
@@ -417,10 +419,12 @@ def send_zip():
                             (1120, 594),
                         ]
                         for pos_x, pos_y in file_positions:
+                            time.sleep(.5)
                             pyautogui.moveTo(pos_x, pos_y)
                             pyautogui.press('esc')
                             time.sleep(.5)
-                            pyautogui.click()
+                            pyautogui.click()   # 这次点击是点击重命名
+                            time.sleep(.2)
                             ctrl_c()
                             bookname = pyperclip.paste()
                             if match_book_file(current_book_info['ss_number'], bookname):
@@ -428,7 +432,7 @@ def send_zip():
                                 back_to_ship(current_xianguanjia_hwnd)
                                 shipped = True
                                 break
-        if not shipped:
+        if not shipped and not _stop_all:
             print("⚠️ zip发货流程失败，发送异常通知")
             try:
                 hwnd = current_xianguanjia_hwnd
@@ -465,18 +469,26 @@ def clean_ebook_folder():
 
 # 从闲鱼客户端获取信息自动发货程序
 def auto_ship():
+    global _active_thread
+    _active_thread = threading.current_thread()
     try:
+        if sys.modules["__main__"]._stop_all:
+            return
         time.sleep(2)
         order_status = match_order_status()
         if order_status != "待发货":
             return
 
+        if sys.modules["__main__"]._stop_all:
+            return
         time.sleep(.5)
         isbn = extract_isbn_from_xianguanjia()
         if not isbn:
             print("⚠️ 未能提取到ISBN，流程终止")
             return
 
+        if sys.modules["__main__"]._stop_all:
+            return
         pyperclip.copy(isbn)
 
         book_info_str = get_info_from_mizhiyin()
@@ -484,12 +496,13 @@ def auto_ship():
             print(f"✅ 最终获取到的书籍信息: {book_info_str}")
             print("✅ 最终结果已复制到剪贴板！")
 
+        if sys.modules["__main__"]._stop_all:
+            return
         time.sleep(1)
         # 从网盘获取发货
         global current_xianguanjia_hwnd
         net_disk_resource = chek_net_disk_resource(book_info_str)
         if net_disk_resource:
-            # 这边再点吧
             click_share_link()
             time.sleep(1)
             win32gui.ShowWindow(global_net_disk_hwnd, win32con.SW_MINIMIZE)
@@ -497,6 +510,8 @@ def auto_ship():
             back_to_ship(current_xianguanjia_hwnd)
             return
 
+        if sys.modules["__main__"]._stop_all:
+            return
         # 检查文件类型
         file_type = check_file_type()
         if file_type == 'pdf':
@@ -519,8 +534,12 @@ def auto_ship():
 
 # 从觅知音客户端获取信息自动发货
 def asure_mizhiyin_resource():
+    global _active_thread
+    _active_thread = threading.current_thread()
     pythoncom.CoInitialize()
     try:
+        if sys.modules["__main__"]._stop_all:
+            return
         time.sleep(2)
         # 先拿到闲鱼客户端句柄
         global current_xianguanjia_hwnd
@@ -530,17 +549,23 @@ def asure_mizhiyin_resource():
         time.sleep(1)
 
         # 把觅知音调到前台
-        mizhiyin_hwnd = find_target_hwnd('觅知音1.0')
+        if sys.modules["__main__"]._stop_all:
+            return
+        mizhiyin_hwnd = find_target_hwnd('云飞阁2.1')
         activate_window(mizhiyin_hwnd)
         left, top, right, bottom = win32gui.GetWindowRect(mizhiyin_hwnd)
         time.sleep(1)
 
         # 然后要拿到觅知音这里的书籍信息 去网盘查询
+        if sys.modules["__main__"]._stop_all:
+            return
         book_info_str = get_info_from_mizhiyin()
         if book_info_str:
             print(f"✅ 最终获取到的书籍信息: {book_info_str}")
             print("✅ 最终结果已复制到剪贴板！")
 
+        if sys.modules["__main__"]._stop_all:
+            return
         time.sleep(1)
         # 从网盘获取发货
         net_disk_resource = chek_net_disk_resource(book_info_str)
@@ -553,6 +578,8 @@ def asure_mizhiyin_resource():
             back_to_ship(current_xianguanjia_hwnd)
             return
 
+        if sys.modules["__main__"]._stop_all:
+            return
         # 如果网盘没有就会回到觅知音转存发货
         # 检查文件类型
         file_type = check_file_type()
@@ -580,6 +607,26 @@ def asure_mizhiyin_resource():
 _auto_monitoring = False
 _auto_minimize = True
 _stop_all = False
+_active_thread = None
+
+
+def _force_stop():
+    global _active_thread, _auto_monitoring, _stop_all
+    _auto_monitoring = False
+    _stop_all = True
+    thread = _active_thread
+    _active_thread = None
+    if thread and thread is not threading.current_thread():
+        tid = thread.ident
+        if tid:
+            ret = ctypes.pythonapi.PyThreadState_SetAsyncExc(
+                ctypes.c_ulong(tid), ctypes.py_object(SystemExit))
+            if ret == 0:
+                print("⚠️ 强制停止失败：线程不存在")
+            elif ret > 1:
+                ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(tid), None)
+                print("⚠️ 强制停止异常")
+    print("🛑 所有程序已强制停止")
 
 
 class Watchdog:
@@ -628,7 +675,8 @@ def _send_watchdog_error(active_window):
 
 
 def auto_monitor():
-    global _auto_monitoring
+    global _auto_monitoring, _active_thread
+    _active_thread = threading.current_thread()
     from useless import click_active_message, recheck_shop_messages
 
     while _auto_monitoring and not _stop_all:
@@ -789,6 +837,13 @@ def register_global_hotkeys(root):
         global _stop_all
         if nCode >= 0 and wParam == 0x0100:
             vk = ctypes.cast(lParam, ctypes.POINTER(ctypes.c_uint)).contents.value
+            if vk == VK_RCONTROL:
+                _force_stop()
+                if stop_auto_monitoring_btn:
+                    stop_auto_monitoring_btn.set_enabled(False)
+                if start_auto_monitoring_btn:
+                    start_auto_monitoring_btn.set_enabled(True)
+                return 1
             ctrl_pressed = (user32.GetAsyncKeyState(0x11) & 0x8000) != 0
             if ctrl_pressed:
                 if vk == VK_F1:
@@ -806,16 +861,6 @@ def register_global_hotkeys(root):
                     return 1
                 elif vk == VK_F12:
                     threading.Thread(target=stop_auto_monitoring, daemon=True).start()
-                    return 1
-                elif vk == VK_RCONTROL:
-                    global _auto_monitoring
-                    _stop_all = True
-                    _auto_monitoring = False
-                    if stop_auto_monitoring_btn:
-                        stop_auto_monitoring_btn.set_enabled(False)
-                    if start_auto_monitoring_btn:
-                        start_auto_monitoring_btn.set_enabled(True)
-                    print("🛑 检测到右Ctrl按下，所有程序已停止")
                     return 1
         return user32.CallNextHookEx(0, nCode, wParam, lParam)
 

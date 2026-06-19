@@ -23,6 +23,10 @@ def resource_path(relative_path):
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), relative_path)
 
 
+def cv_imread(path, flags=cv2.IMREAD_COLOR):
+    return cv2.imdecode(np.fromfile(path, dtype=np.uint8), flags)
+
+
 def _should_stop():
     return getattr(sys.modules.get("__main__", None), "_stop_all", False)
 
@@ -134,25 +138,22 @@ def find_message_red_dot_and_click(left, top, width, height, offset_x, offset_y)
 # 模板匹配（识别图片）
 def match_template(screen_img, template_path, threshold=0.9):
     template_path = resource_path(template_path)
-    template = cv2.imread(template_path)
+    template = cv_imread(template_path)
     if template is None:
-        print(f"错误：找不到模板图片 {template_path}")
-        return False, (None, None)  # 没找到图片时返回 None
+        print(f"错误：找不到模板图片 {os.path.basename(template_path)}")
+        return False, (None, None)
 
-    # 2. 执行匹配
     result = cv2.matchTemplate(screen_img, template, cv2.TM_CCOEFF_NORMED)
 
-    # 3. 获取最大相似度及位置
     min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(result)
 
-    # 4. 判断是否超过阈值
     if max_val >= threshold:
-        x, y = max_loc  # max_loc 本身就是 (x, y) 坐标
-        print(f"匹配成功: {template_path}, 坐标: ({x}, {y}), 相似度: {max_val:.2f}")
-        return True # 返回 True 和坐标
+        x, y = max_loc
+        print(f"匹配成功: {os.path.basename(template_path)}, 坐标: ({x}, {y}), 相似度: {max_val:.2f}")
+        return True
     else:
-        print(f"匹配失败: {template_path}, 相似度: {max_val:.2f}")
-        return False  # 返回 False 和 None
+        print(f"匹配失败: {os.path.basename(template_path)}, 相似度: {max_val:.2f}")
+        return False
 
 
 # 复制
@@ -263,7 +264,9 @@ def click_share_link(zip=None):
         detect_share_success()
     if _should_stop():
         return None
-    pyautogui.hotkey('alt', 'f4')
+    # pyautogui.hotkey('alt', 'f4')
+    # 不要用altf4了 可能会出bug关闭掉咸鱼和觅知音
+    pyautogui.click(1334,242)  # 通过点击固定位置关闭吧
     full_address = pyperclip.paste()
     if not full_address or "pan.baidu.com" not in full_address:
         print(f"⚠️ 未获取到有效分享链接(当前剪贴板: {full_address[:50]})，重试一次")
@@ -274,12 +277,11 @@ def click_share_link(zip=None):
         if _should_stop():
             return None
         time.sleep(1)  # 这里检测成功了 网盘万一粘贴慢了 就会退出 导致没粘贴上!
-        pyautogui.hotkey('alt', 'f4')
-        full_address = pyperclip.paste()
+        # pyautogui.hotkey('alt', 'f4')
+        pyautogui.click(1334,242)  # 通过点击固定位置关闭吧
         if not full_address or "pan.baidu.com" not in full_address:
             print(f"❌ 重试后仍未获取到有效分享链接，跳过")
             return None
-    print(f"当前分享链接为: {full_address}")
     return full_address
 
 
@@ -295,6 +297,8 @@ def detect_share_success():
         if check_color_in_region(target_color, region, 15):
             print("✅ 检测到目标颜色！分享成功。")
             time.sleep(0.8)
+            share_link = pyperclip.paste()
+            print(f"当前分享链接为: {share_link}")
             break
         else:
             print("没有分享成功，重试...")
@@ -335,9 +339,45 @@ def back_to_ship(hwnd):
     time.sleep(1)
     pyautogui.click(left + 920, top + 596)  # 确定发货
     print('✅ 已发货')
-    time.sleep(1)
+    time.sleep(1.5)
     pyautogui.click(left + 1325, top + 512)  # 点小红花
+    time.sleep(1)
+
+    click_shortcut_reply(hwnd)
+
     # win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)  # 然后最小化 解决
+
+# 找到并点击快捷回复 回复欢迎下次再来
+def click_shortcut_reply(hwnd):
+    """
+    截图窗口并在其中查找快捷回复按钮图片，找到后鼠标移过去并点击
+
+    Args:
+        hwnd: 窗口句柄
+    """
+    left, top, right, bottom = win32gui.GetWindowRect(hwnd)
+    width = right - left
+    height = bottom - top
+
+    screenshot = pyautogui.screenshot(region=(left, top, width, height))
+    screen_np = np.array(screenshot)
+    screen_cv = cv2.cvtColor(screen_np, cv2.COLOR_RGB2BGR)
+
+    result = get_target_pos(screen_cv, 'img/short_cut_replay.png')
+    if result:
+        x, y = result
+        screen_x = left + x
+        screen_y = top + y
+        print(f"✅ 找到快捷回复，点击 ({screen_x}, {screen_y})")
+        # 点击快捷回复按钮
+        pyautogui.click(screen_x, screen_y)
+        time.sleep(1)
+        # 移动到欢迎下次再来位置
+        pyautogui.moveRel(-100, -100, duration=0.2)
+        # 点击欢迎下次再来
+        pyautogui.click()
+    else:
+        print("❌ 未找到快捷回复按钮")
 
 
 # opencv模板匹配 检查是pdf还是zip
@@ -345,8 +385,8 @@ def check_file_type():
     time.sleep(1)
     # 1. 加载模板图片 (你需要提前截好这两张图)
     # 确保这两张图和你要识别的屏幕区域大小比例一致
-    tpl_zip = cv2.imread(resource_path('img/tpl_zip.png'), 0)
-    tpl_pdf = cv2.imread(resource_path('img/tpl_pdf.png'), 0)
+    tpl_zip = cv_imread(resource_path('img/tpl_zip.png'), 0)
+    tpl_pdf = cv_imread(resource_path('img/tpl_pdf.png'), 0)
 
     if tpl_zip is None or tpl_pdf is None:
         print("错误：请确保 tpl_zip.png 和 tpl_pdf.png 文件存在！")
@@ -420,9 +460,9 @@ def get_target_pos(screen_img, template_path, threshold=0.9):
         screen_img = np.array(screen_img)
         screen_img = cv2.cvtColor(screen_img, cv2.COLOR_RGB2BGR)
 
-    template = cv2.imread(template_path)
+    template = cv_imread(template_path)
     if template is None:
-        print(f"❌ 错误：找不到模板图片 {template_path}")
+        print(f"❌ 错误：找不到模板图片 {os.path.basename(template_path)}")
         return None
 
     result = cv2.matchTemplate(screen_img, template, cv2.TM_CCOEFF_NORMED)
@@ -675,7 +715,10 @@ def recycle_check_four_file(current_book_info, current_xianguanjia_hwnd):
             if getattr(sys.modules.get("__main__", None), "_stop_all", False):
                 return
             pyautogui.moveTo(pos_x, pos_y)
+            pyautogui.press('esc')
+            time.sleep(0.3)
             pyautogui.click()
+            time.sleep(0.3)      # 等待重命名框完全弹出
             ctrl_c()
             bookname = pyperclip.paste()
             if match_book_file(current_book_info['ss_number'], bookname):
@@ -685,3 +728,5 @@ def recycle_check_four_file(current_book_info, current_xianguanjia_hwnd):
                 click_share_link('zip')
                 back_to_ship(current_xianguanjia_hwnd)
                 return
+
+

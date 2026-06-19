@@ -101,7 +101,7 @@ def extract_isbn_from_xianguanjia():
     pasted_text = pyperclip.paste()
     print(f'这是剪切板：{pasted_text}')
     # 1. 定义关键词，这里把 SS 和 ISBN 都放进去，同时兼容中英文冒号
-    keywords = [r"【ISBN】", r"ISBN编码[：:]", r"ISBN[：:]", r"SS[：:]", r"ss[：:]"]
+    keywords = [r"【ISBN】", r"ISBN编码[：:]", r"ISBN[：:]", r"SS[：:]", r"ss[：:]", r"ISBN", r"isbn"]
 
     # 2. 将文本中的换行符替换为空格，防止关键词被换行打断
     pasted_text = pasted_text.replace('\n', ' ')
@@ -151,7 +151,8 @@ def get_info_from_mizhiyin():
         else:
             print("⏳ 觅知音你快点读剪切板啊！")
         time.sleep(.5)
-
+    # 觅知音有点延迟 等待一下
+    time.sleep(1.5)
     # 点击觅知音的书籍信息
     pyautogui.click(left + 70, top + 280)
     time.sleep(1)
@@ -421,10 +422,11 @@ def send_zip():
                         for pos_x, pos_y in file_positions:
                             time.sleep(.5)
                             pyautogui.moveTo(pos_x, pos_y)
+                            # 这里·按下esc没反应 要不要加个点击？！！
                             pyautogui.press('esc')
-                            time.sleep(.5)
+                            time.sleep(.3)
                             pyautogui.click()   # 这次点击是点击重命名
-                            time.sleep(.2)
+                            time.sleep(.3)      # 等待重命名框完全弹出
                             ctrl_c()
                             bookname = pyperclip.paste()
                             if match_book_file(current_book_info['ss_number'], bookname):
@@ -498,7 +500,7 @@ def auto_ship():
 
         if sys.modules["__main__"]._stop_all:
             return
-        time.sleep(1)
+        time.sleep(2)
         # 从网盘获取发货
         global current_xianguanjia_hwnd
         net_disk_resource = chek_net_disk_resource(book_info_str)

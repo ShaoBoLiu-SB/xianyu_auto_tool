@@ -1,8 +1,13 @@
-# 如果觅知音这里拿不到信息 就会停止 这个时候应该回闲管家 按下esc 然后最小化 发给用户信息 等待客服处理
+# 测试 click_shortcut_reply
+import time
+import pygetwindow as gw
+from tool import click_shortcut_reply
 
-# 要分成两种模式 一种是晚上托管 没有消息才最小化 另一种是白天有消息 但不要最小化！
-
-
-# 应该是再for循环里面改点击+esc
-
-
+time.sleep(2)
+active = gw.getActiveWindow()
+if active:
+    hwnd = active._hWnd
+    print(f"当前活跃窗口: {active.title}, 句柄: {hwnd}")
+    click_shortcut_reply(hwnd)
+else:
+    print("❌ 未获取到活跃窗口")
